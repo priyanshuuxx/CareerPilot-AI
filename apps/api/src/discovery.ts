@@ -25,6 +25,15 @@ export async function importBoard(
       company: input.company, userId, source: input.provider, sourcePostedAt, sourceUpdatedAt, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
   });
   const jobs = await db.job.createManyAndReturn({ data: records, skipDuplicates: true });
+  const inserted = new Set(jobs.map(job => job.fingerprint));
+  for (const record of records) {
+    if (inserted.has(record.fingerprint)) continue;
+    const where = { userId, fingerprint: record.fingerprint };
+    if (record.sourcePostedAt) await db.job.updateMany({ where: { ...where, sourcePostedAt: null }, data: { sourcePostedAt: record.sourcePostedAt } });
+    if (record.sourceUpdatedAt) await db.job.updateMany({ where: { ...where,
+      OR: [{ sourceUpdatedAt: null }, { sourceUpdatedAt: { lt: record.sourceUpdatedAt } }] },
+      data: { sourceUpdatedAt: record.sourceUpdatedAt } });
+  }
   return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };
 }
 

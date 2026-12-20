@@ -52,3 +52,20 @@ it('scores comparable salary and experience independently and reports unknown cu
   expect(assess({ ...profile, minCompensation: 'EUR 2000/month' }, vacancy)).toMatchObject({ score: 85, compensation: { status: 'unknown' } });
   expect(assess({ ...profile, experienceYears: 1 }, vacancy)).toMatchObject({ score: 0, classification: 'ineligible' });
 });
+
+it('preserves dotted skill names, handles experience ranges, and retains a distinct mandatory fee', () => {
+  const profile = { ...candidate, experienceYears: 1, skills: ['Node.js', 'React'] };
+  const listing = { ...job, description: 'Required skills: Node.js and React. 1–3 years of experience required.' };
+  const report = assess(profile, listing);
+  expect(report).toMatchObject({ classification: 'potentially_eligible', missingSkills: [] });
+  expect(report.breakdown[0].points).toBe(35);
+  expect(assess(profile, { ...job, description: 'Up to 2 years of experience required.' }).checks[0].result).toBe('unknown');
+  expect(assess(profile, { ...job, description: 'No registration fee is charged, but a processing fee is required.' }).risk).toMatchObject({ blocked: true });
+});
+
+it('keeps a usable provider listing when optional dates are malformed', async () => {
+  const data = await getBoard({ provider: 'greenhouse', board: 'test', company: 'Test' }, async () => Response.json({ jobs: [
+    { id: 1, title: 'Software Engineer', absolute_url: 'https://example.test/job', first_published: 'not a date', updated_at: '2026-12-20T15:00:00Z' },
+  ] }));
+  expect(data[0]).toMatchObject({ sourcePostedAt: undefined, sourceUpdatedAt: new Date('2026-12-20T15:00:00Z') });
+});

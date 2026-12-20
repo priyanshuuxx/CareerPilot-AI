@@ -30,6 +30,17 @@ export function skillPattern(skill: string) {
   return new RegExp(`(?<![\\w+#])${skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w+#])`, 'i');
 }
 
+export function explicitSkillTerms(description: string, includePreferred = false) {
+  const heading = includePreferred ? 'required skills|preferred skills|must know' : 'required skills|must know';
+  const list = new RegExp(`(?:^|[^\\w])(?:${heading})\\s*:\\s*(.+)`, 'i');
+  return [...new Set(description.split(/\n|(?<=[.!?])\s+/).flatMap(line => {
+    const value = line.match(list)?.[1]?.replace(/[.!?]$/, '');
+    if (!value) return [];
+    return value.split(/[,;]|\s+and\s+/i).map(term => term.trim())
+      .filter(term => term.length >= 2 && term.length <= 60 && !/\bor\b/i.test(term));
+  }))];
+}
+
 export function assess(profile: Candidate, job: Vacancy) {
   const clauses = job.description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
   const tech = clauses.filter(line => /\b(?:required skills|must know|experience with|proficien\w* in)\b/i.test(line));
@@ -53,11 +64,13 @@ export function assess(profile: Candidate, job: Vacancy) {
       checks.push({ evidence, explanation: `Class ${level} minimum ${minimum}%. Candidate result ${value ?? 'unprovided'}.`,
         result: value === undefined ? 'unknown' : value >= minimum ? 'pass' : 'fail' });
     }
-    const years = evidence.match(/\b(?:minimum of |minimum |at least |requires )?(\d+(?:\.\d+)?)\+?\s+years? (?:of )?(?:professional |work )?experience\s+required\b/i);
-    if (years) {
-      const minimum = Number(years[1]);
-      checks.push({ evidence, explanation: `Required experience ${minimum} years. Candidate experience ${profile.experienceYears ?? 'unprovided'}.`,
-        result: profile.experienceYears === undefined ? 'unknown' : profile.experienceYears >= minimum ? 'pass' : 'fail' });
+    const years = evidence.match(/\b(?:(minimum of|minimum|at least|requires|up to|at most)\s+)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?)|\+)?\s+years? (?:of )?(?:professional |work )?experience(?:\s+required)?/i);
+    if (years && (/\brequired\b/i.test(evidence) || /^(?:minimum|at least|requires)/i.test(years[1] ?? ''))) {
+      const minimum = Number(years[2]);
+      const ambiguous = /\b(up to|at most|preferred|or equivalent)\b/i.test(evidence) || (years[3] && Number(years[3]) < minimum);
+      checks.push({ evidence, explanation: ambiguous ? 'Experience wording needs review before applying.' :
+        `Required experience ${minimum} years. Candidate experience ${profile.experienceYears ?? 'unprovided'}.`,
+        result: ambiguous || profile.experienceYears === undefined ? 'unknown' : profile.experienceYears >= minimum ? 'pass' : 'fail' });
     }
     const batch = evidence.match(/\b(?:only\s+(?:the\s+)?)?(?:class of|batch of|graduation year)\s*[:=]?\s*(20\d\d)\b/i);
     if (batch && /\b(?:only|required|mandatory)\b/i.test(evidence) && !/\b20\d\d\s*(?:[-–,/]|to|or|and)\s*20\d\d\b/i.test(evidence)) {
@@ -66,17 +79,19 @@ export function assess(profile: Candidate, job: Vacancy) {
     }
   }
 
-  const payment = clauses.find(line => /\b(?:registration|application|assessment|processing)\s+fee\b|\bpayment required\b/i.test(line)
+  const payment = clauses.flatMap(clause => clause.split(/[,;]|\b(?:but|however|whereas)\b/i)).map(clause => clause.trim()).find(line => /\b(?:registration|application|assessment|processing)\s+fee\b|\bpayment required\b/i.test(line)
     && !/\b(?:no|without|zero)\s+(?:(?:registration|application|assessment|processing)\s+)?fees?\b/i.test(line));
   const unpaid = clauses.find(line => /\bunpaid (?:internship|role|position)\b/i.test(line) && !/\bnot unpaid\b/i.test(line));
   const caution = clauses.find(line => /\b(?:unpaid internship|commission[- ]only|performance[- ]only)\b/i.test(line));
+  const deadlineEvidence = clauses.find(line => /\b(?:applications? close|application deadline)\s*:\s*\d{4}-\d{2}-\d{2}\b/i.test(line));
+  const deadline = deadlineEvidence?.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+  const parsedDeadline = deadline ? new Date(`${deadline}T00:00:00.000Z`) : undefined;
+  const expired = Boolean(deadline && parsedDeadline && Number.isFinite(parsedDeadline.getTime())
+    && parsedDeadline.toISOString().slice(0, 10) === deadline && deadline < new Date().toISOString().slice(0, 10));
   const excluded = profile.exclusions.some(company => company.toLowerCase() === job.company.toLowerCase());
   const location = profile.locations.some(item => item.toLowerCase() === job.location.toLowerCase());
   const interest = profile.roles?.split(/[,;]/).some(role => role.trim().length >= 3 && 'title' in job && String(job.title).toLowerCase().includes(role.trim().toLowerCase()));
-  const requiredSkills = [...new Set(tech.flatMap(line => {
-    const explicit = line.match(/(?:required skills|must know)\s*:\s*([^.;]+)/i);
-    return explicit ? explicit[1].split(/,|\s+and\s+/i).map(item => item.trim()).filter(item => item.length >= 2 && item.length <= 60) : [];
-  }))];
+  const requiredSkills = explicitSkillTerms(job.description);
   const matchedRequirements = requiredSkills.filter(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase()));
   const experience = checks.filter(check => check.explanation.startsWith('Required experience'));
   const education = checks.filter(check => !experience.includes(check));
@@ -108,12 +123,17 @@ export function assess(profile: Candidate, job: Vacancy) {
       location ? 'Location matches a stated preference.' : 'Location preference match is unconfirmed.',
       ...(postedPay ? [`Listed compensation ${postedPay.evidence}. ${payDecision === 'unknown' ? 'No comparable confirmed preference.' : payDecision.replaceAll('_', ' ')}.`] : []),
       ...(interest ? ['Listing title matches a stated role interest.'] : []),
+      ...(expired ? [`The stated application deadline has passed (UTC date). ${deadlineEvidence}`] : []),
       'Unverified requirements earn zero points. Review requirements in the original listing.'],
     risk: {
       level: payment ? 'high_risk' : caution ? 'caution' : 'unverified',
       evidence: payment ?? caution ?? 'Independent company verification is unavailable.',
-      blocked: Boolean(payment || excluded || (unpaid && profile.rejectUnpaid)),
+      blocked: Boolean(payment || excluded || expired || (unpaid && profile.rejectUnpaid)),
       excluded,
+      expired,
+      restrictions: [...(payment ? ['Listing requests a payment'] : []), ...(excluded ? ['Company is excluded in your preferences'] : []),
+        ...(unpaid && profile.rejectUnpaid ? ['Unpaid roles are blocked in your preferences'] : []),
+        ...(expired ? ['The stated application deadline has passed'] : [])],
     },
   };
 }

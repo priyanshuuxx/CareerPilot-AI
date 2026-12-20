@@ -31,3 +31,5 @@ Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Exp
 See [Demo guide](docs/DEMO_GUIDE.md) for the walkthrough, [Deployment](docs/DEPLOYMENT.md) for environment settings, [Testing](docs/TESTING.md) for results, and [Known limitations](docs/KNOWN_LIMITATIONS.md) for acceptance gaps.
 
 See [Master requirements audit](docs/MASTER_REQUIREMENTS_AUDIT.md) for acceptance status and [Competition submission](docs/COMPETITION_SUBMISSION.md) for the organizer’s published requirements and unresolved submission checks.
+
+For a judge walkthrough, start with the [three-minute demo](docs/DEMO_GUIDE.md) and the [provisional judging matrix](JUDGING_MATRIX.md). The [benchmark](docs/BENCHMARK.md) distinguishes synthetic regression evidence from user impact.

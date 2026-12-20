@@ -1,7 +1,7 @@
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { assess, skillPattern, type Candidate } from './assessment.js';
+import { assess, explicitSkillTerms, skillPattern, type Candidate } from './assessment.js';
 import { checkCompany, companyDomain, listingRecruiters } from './company.js';
 import { aiAvailable } from './interview-ai.js';
 import { estimateCost } from './openai-transport.js';
@@ -235,10 +235,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       getProfile(id),
     ]);
     const report = assess(candidate, job);
-    const keywords = [...new Set(job.description.split('\n').flatMap(line => {
-      const match = line.match(/(?:required skills|preferred skills|must know)\s*:\s*([^.;]+)/i);
-      return match ? match[1].split(/,|\band\b/i).map(term => term.trim()).filter(term => term.length >= 2 && term.length <= 60) : [];
-    }))].slice(0, 25);
+    const keywords = explicitSkillTerms(job.description, true).slice(0, 25);
     const comparisons = keywords.map(term => ({
       term, quote: resume.text.split('\n').find(line => skillPattern(term).test(line))?.trim().slice(0, 250) ?? null,
     }));

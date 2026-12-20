@@ -82,6 +82,18 @@ describe.skipIf(!url)('PostgreSQL lifecycle', () => {
     } finally { await db.user.deleteMany({ where: { email } }); }
   });
 
+  it('lets a candidate disconnect Gmail after an unreadable local credential', async () => {
+    const agent = request.agent(app);
+    const email = `${crypto.randomUUID()}@example.test`;
+    await agent.post('/api/auth/register').send({ name: 'OAuth Recovery Fixture', email, password }).expect(201);
+    try {
+      const user = await db.user.findUniqueOrThrow({ where: { email } });
+      await db.gmailConnection.create({ data: { userId: user.id, encryptedToken: 'invalid-fixture', mailbox: email } });
+      await agent.delete('/api/gmail').expect(200, { revoked: false });
+      expect(await db.gmailConnection.count({ where: { userId: user.id } })).toBe(0);
+    } finally { await db.user.deleteMany({ where: { email } }); }
+  });
+
   it('runs a private demo with explicit simulation steps and blocks risky jobs', async () => {
     const agent = request.agent(app);
     await agent.post('/api/auth/demo').expect(201);

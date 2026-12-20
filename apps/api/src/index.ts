@@ -12,7 +12,7 @@ import { parseListingCsv } from './tabular-import.js';
 import { workspaceFeatures } from './workspace-features.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
-import { assess, skillPattern } from './assessment.js';
+import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
 import { boardInput } from './sources.js';
 import { importBoard, startDiscovery } from './discovery.js';
@@ -42,6 +42,7 @@ const profileSchema = z.object({
   minStipend: z.string().trim().max(100).optional(),
   experienceYears: z.number().min(0).max(70).optional(),
   rejectUnpaid: z.boolean().default(true),
+  onboardingStep: z.enum(['Education', 'Experience', 'Preferences', 'complete']).optional(),
   dailyLimit: z.number().int().min(1).max(50).optional(),
   skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
   locations: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
@@ -133,7 +134,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
 
   app.post('/api/auth/register', limitAuth, wrap(async (req, res) => {
     const input = credentials.extend({ name: profileSchema.shape.name }).parse(req.body);
-    const data = profileSchema.parse({ name: input.name, email: input.email });
+    const data = profileSchema.parse({ name: input.name, email: input.email, onboardingStep: 'Education' });
     const user = await db.user.create({ data: { email: input.email, passwordHash: await hashPassword(input.password), profile: { create: { data } } } });
     await setSession(req, res, user.id);
     res.status(201).json({ demo: false });
@@ -273,7 +274,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.delete('/api/gmail', wrap(async (_req, res) => {
     const { id } = owner(res);
     const connection = await db.gmailConnection.findUniqueOrThrow({ where: { userId: id } });
-    const revoked = await revokeToken(loadToken(connection.encryptedToken, id)).catch(() => false);
+    let revoked = false;
+    try { revoked = await revokeToken(loadToken(connection.encryptedToken, id)); } catch { /* Remove the local record even after key rotation. */ }
     await db.gmailConnection.deleteMany({ where: { userId: id, encryptedToken: connection.encryptedToken } });
     res.json({ revoked });
   }));
@@ -294,7 +296,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       outcome: review.blocked ? 'blocked' : 'reviewed', detail: { checks: review.checks } } });
     if (review.blocked) return res.status(422).json({ error: 'Application blocked. Check eligibility, restrictions, and promised attachments.' });
     const raw = makeMime({ recipient, subject: draft.subject, body: draft.body, messageId: draft.id, resume });
-    const token = await accessToken(loadToken(connection.encryptedToken, id)).catch(() => null);
+    const token = await Promise.resolve().then(() => accessToken(loadToken(connection.encryptedToken, id))).catch(() => null);
     if (!token) return res.status(502).json({ error: 'Reconnect Gmail. The draft remains approved.' });
     const midnight = new Date();
     midnight.setUTCHours(0, 0, 0, 0);
@@ -411,9 +413,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       db.resume.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } }),
       userJob(res, jobId),
     ]);
-    const clauses = job.description.match(/(?:^|[.\n])\s*(?:required skills|preferred skills|must know)[ :]+[^.\n]+/gi) ?? [];
-    const terms = [...new Set(clauses.flatMap(clause => clause.trim().replace(/^[.\s]*(?:required skills|preferred skills|must know)[ :]+/i, '')
-      .split(/[,;]|\s+(?:and|or)\s+/i).map(term => term.trim()).filter(term => term.length >= 2 && term.length <= 60)))].slice(0, 25);
+    const terms = explicitSkillTerms(job.description, true).slice(0, 25);
     res.json({ matches: terms.map(term => {
       const line = resume.text.split('\n').find(text => skillPattern(term).test(text));
       return { term, evidence: line?.trim().slice(0, 200) };

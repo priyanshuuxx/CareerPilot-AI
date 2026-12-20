@@ -3,9 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; sourcePostedAt?: string; sourceUpdatedAt?: string; saved: boolean };
-type Profile = { name: string; email: string; cgpa?: number; graduationYear?: number; degree?: string; specialization?: string; class10?: number; class12?: number; availability?: string; minCompensation?: string; internships?: string; github?: string; linkedin?: string; workMode?: string; canRelocate?: boolean; portfolio?: string; minStipend?: string; experienceYears?: number; rejectUnpaid?: boolean; dailyLimit?: number; skills: string[]; locations: string[]; exclusions: string[]; roles?: string; experience?: string; projects?: string };
+type Profile = { onboardingStep?: 'Education' | 'Experience' | 'Preferences' | 'complete'; name: string; email: string; cgpa?: number; graduationYear?: number; degree?: string; specialization?: string; class10?: number; class12?: number; availability?: string; minCompensation?: string; internships?: string; github?: string; linkedin?: string; workMode?: string; canRelocate?: boolean; portfolio?: string; minStipend?: string; experienceYears?: number; rejectUnpaid?: boolean; dailyLimit?: number; skills: string[]; locations: string[]; exclusions: string[]; roles?: string; experience?: string; projects?: string };
 type Resume = { id: string; filename: string; text: string };
-type Analysis = { score: number; breakdown: { factor: string; points: number; max: number }[]; missingSkills: string[]; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean } };
+type Analysis = { score: number; breakdown: { factor: string; points: number; max: number }[]; missingSkills: string[]; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean; restrictions?: string[] } };
 type Interview = { question: string; guidance: string; evidence?: string };
 type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; stopped: boolean; timezone: string; localTime?: string; prepareDrafts: boolean; nextRun: string; runs: { id: string; status: string; imported: number; prepared: number; error?: string; updatedAt: string }[] };
 type Intelligence = { skills: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
@@ -99,6 +99,12 @@ export default function App() {
       api<Profile>('/profile'), api<Job[]>('/jobs'), api<Application[]>('/applications'), api<Resume[]>('/resumes'), api<Schedule[]>('/automation'), api<Gmail>('/gmail'),
     ]);
     setProfile(nextProfile);
+    if (nextProfile.onboardingStep && nextProfile.onboardingStep !== 'complete') {
+      setOnboarding(true);
+      setProfileStep(nextProfile.onboardingStep);
+    } else {
+      setOnboarding(false);
+    }
     setJobs(nextJobs);
     setApplications(nextApplications);
     setResumes(nextResumes);
@@ -228,10 +234,14 @@ export default function App() {
   function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
+    const trigger = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const advancing = onboarding && trigger?.value === 'next';
+    const nextStep = profileStep === 'Education' ? 'Experience' : 'Preferences';
+    const section = onboarding ? (advancing ? nextStep : 'complete') : profile?.onboardingStep;
     const split = (field: string) => String(values[field]).split(',').map(value => value.trim()).filter(Boolean);
     void perform(async () => {
       const updated = await api<Profile>('/profile', 'PUT', {
-        ...values, cgpa: values.cgpa ? Number(values.cgpa) : undefined,
+        ...values, onboardingStep: section, cgpa: values.cgpa ? Number(values.cgpa) : undefined,
         graduationYear: values.graduationYear ? Number(values.graduationYear) : undefined,
         class10: values.class10 ? Number(values.class10) : undefined,
         class12: values.class12 ? Number(values.class12) : undefined,
@@ -244,7 +254,10 @@ export default function App() {
       setProfile(updated);
       setAnalysis({});
       setIntelligence(undefined);
-      if (onboarding) setOnboarding(false);
+      if (advancing) {
+        setProfileStep(nextStep);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('.onboarding-step h2')?.focus());
+      } else if (onboarding) setOnboarding(false);
       setNotice('Profile saved.');
     });
   }
@@ -290,19 +303,20 @@ export default function App() {
             <li key={item.question}><strong>{item.question}</strong><p>{item.guidance}</p>{item.evidence && <blockquote>{item.evidence}</blockquote>}</li>
           )}</ol></details>}
           {interview[job.id] && <PracticeAnswer job={job} api={api} perform={perform} busy={busy} />}
-          {(job.sourcePostedAt || job.sourceUpdatedAt) && <p className="listing-date">
-            {job.sourcePostedAt && `Posted ${new Date(job.sourcePostedAt).toLocaleDateString()}`}
+          <p className="listing-date">
+            {job.sourcePostedAt ? `Posted ${new Date(job.sourcePostedAt).toLocaleDateString()}` : 'Posting date unavailable'}
             {job.sourceUpdatedAt && ` · Source updated ${new Date(job.sourceUpdatedAt).toLocaleDateString()}`}
-          </p>}
+          </p>
           <ListingTools job={job} api={api} perform={perform} busy={busy} ai={Boolean(session?.ai)} demo={Boolean(session?.demo)} />
           {report && <div className="analysis">
             <div><strong>{report.score}/100</strong><span className="badge">{format(report.classification)}</span><span className="badge amber">{format(report.risk.level)}</span></div>
+            {report.classification === 'ineligible' && <p>A mandatory requirement overrides the factor scores below. Final fit is 0/100.</p>}
             <dl className="fit-breakdown">{report.breakdown.map(row => <div key={row.factor}><dt>{row.factor}</dt><dd>{row.points}/{row.max}</dd></div>)}</dl>
             {report.missingSkills.length > 0 && <p>Skills to confirm: {report.missingSkills.join(', ')}</p>}
 
             <ul>{report.explanations.map((line, index) => <li key={index}>{line}</li>)}</ul>
             <p>Risk evidence · {report.risk.evidence}</p>
-            {report.risk.blocked && <p>Draft preparation is blocked by the fee or excluded-company policy.</p>}
+            {report.risk.blocked && <p>Draft preparation blocked. {report.risk.restrictions?.join(' · ')}</p>}
             {report.checks.map((check, index) => <blockquote key={index}>{check.evidence} · {format(check.result)}</blockquote>)}
             {report.skills.map(skill => <blockquote key={skill.skill}>{skill.evidence} · {skill.skill}</blockquote>)}
           </div>}
@@ -699,7 +713,7 @@ export default function App() {
         }
       }}>
         {onboarding && <div className="onboarding-step">
-          <h2>Set up your career profile</h2>
+          <h2 tabIndex={-1}>Set up your career profile</h2>
           <p>Step {['Education', 'Experience', 'Preferences'].indexOf(profileStep) + 1} of 3. You can update your details any time.</p>
         </div>}
         <div className="actionRow" role="group" aria-label="Profile sections">
@@ -749,14 +763,8 @@ export default function App() {
           </div>
         </fieldset>
         <div className="actionRow">
-          {onboarding && profileStep !== 'Preferences' && <button type="button" className="secondary" onClick={event => {
-            const section = event.currentTarget.form?.querySelector('fieldset:not([hidden])');
-            const fields = Array.from(section?.querySelectorAll<HTMLInputElement>('input') ?? []);
-            const invalid = fields.find(input => !input.checkValidity());
-            if (invalid) { invalid.reportValidity(); return; }
-            setProfileStep(profileStep === 'Education' ? 'Experience' : 'Preferences');
-          }}>Next profile step</button>}
-          <button className="primary" disabled={busy}>Save profile</button>
+          {onboarding && profileStep !== 'Preferences' && <button type="submit" value="next" className="secondary" disabled={busy}>Next profile step</button>}
+          <button type="submit" value="finish" className="primary" disabled={busy}>Save profile</button>
         </div>
       </form>
       {!session.demo && <form className="form" onSubmit={event => {

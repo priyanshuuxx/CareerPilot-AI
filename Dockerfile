@@ -1,17 +1,23 @@
 ARG NODE_BASE_IMAGE=node:24-bookworm-slim
-FROM ${NODE_BASE_IMAGE} AS build
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+FROM ${NODE_BASE_IMAGE} AS runtime
+# Debian slim lacks a system trust bundle. Bootstrap apt HTTPS with Node's
+# bundled roots, then use the regular Debian ca-certificates package.
+RUN node -e 'process.stdout.write(require("node:tls").getCACertificates("bundled").join("\n")+"\n")' >/tmp/node-roots.pem \
+    && sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get -o Acquire::https::CaInfo=/tmp/node-roots.pem -o Acquire::https::Timeout=30 -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::https::CaInfo=/tmp/node-roots.pem -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y --no-install-recommends ca-certificates openssl poppler-utils \
+    && rm -rf /var/lib/apt/lists/* /tmp/node-roots.pem
 WORKDIR /app
+
+FROM runtime AS build
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
-RUN npm ci
+RUN npm ci --fetch-retries=2 --fetch-timeout=30000
 COPY apps apps
 RUN npm run db:generate && npm run build
 
-FROM ${NODE_BASE_IMAGE}
-RUN apt-get update && apt-get install -y --no-install-recommends openssl poppler-utils && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
+FROM runtime
 COPY --from=build --chown=node:node /app /app
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 SERVE_WEB=true ALLOW_DEMO=false

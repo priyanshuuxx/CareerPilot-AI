@@ -49,4 +49,9 @@ jobs:
           cid=$(docker run --detach --network host -e DATABASE_URL -e REDIS_URL -e PORT=4200 -e WEB_ORIGIN=http://localhost:4200 careerpilot:ci)
           trap 'docker rm -f "$cid" >/dev/null' EXIT
           curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 2 http://localhost:4200/api/health
-          curl --fail --silent --show-error http://localhost:4200/ >/dev/null
+          export SMOKE_URL=http://localhost:4200
+          SMOKE_SESSION=$(node scripts/container-smoke.mjs create)
+          export SMOKE_SESSION
+          docker restart "$cid" >/dev/null
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 2 http://localhost:4200/api/health
+          node scripts/container-smoke.mjs verify

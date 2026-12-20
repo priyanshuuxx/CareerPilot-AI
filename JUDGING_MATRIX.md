@@ -1,0 +1,12 @@
+# Judging matrix
+
+These categories are provisional and have no official weight. The [public organizer page](https://www.geeksforgeeks.org/build-with-codex) describes the program. The participant reported that the Starter Kit and form will follow. Use those materials to replace the provisional headings and set priorities once exact criteria and weights are available. [Official requirements record](docs/OFFICIAL_COMPETITION_REQUIREMENTS.md)
+
+| Provisional category | Published weight | Implementation and evidence | Gap and priority | Demonstration |
+| --- | --- | --- | --- | --- |
+| Innovation | Awaiting materials | Evidence-linked fit and risk, GLEIF, decision events, approval and activity replay. See [Architecture](docs/ARCHITECTURE.md) | High. Show why an ineligible or fee-based listing is blocked. Live AI requires credentials | Compare the three seeded listings and open their evidence |
+| Technical execution | Awaiting materials | Prisma ownership, server session lifecycle, Redis jobs, scoped endpoints and migration history. See [Testing](docs/TESTING.md) | High. Container health, restart and worker evidence are release checks | Open the scheduling dry run and show the test evidence |
+| Real-world usefulness | Awaiting materials | Candidate profile, approved draft, reply tracking, resume review and practice. See [Benchmark](docs/BENCHMARK.md) | High. Independent evaluation and a timed human study are still absent | Follow one listing from match to demonstrated preparation |
+| Usability | Awaiting materials | Mobile and desktop Chrome matrix, light and dark themes, keyboard-accessible tracking and persistent onboarding | High. Expand interaction coverage to real external setup when authorized | Register, advance onboarding, reload, and return to a saved step |
+| Responsible AI and automation | Awaiting materials | Evidence validation, separate deterministic gates, provider consent, candidate approval, synthetic labels. See [Threat model](docs/THREAT_MODEL.md) | High. Cite limits of model outputs and registry verification | Show the risk block, approval gate and separately labeled simulation |
+| Presentation | Awaiting materials | Timed walkthrough, README, decision log and local evidence pack | Medium. Match the required submission format after reviewing the participant form | Use the [three-minute walkthrough](docs/DEMO_GUIDE.md) and concise judge answers |

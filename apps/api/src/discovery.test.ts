@@ -48,3 +48,21 @@ it.skipIf(!databaseUrl || !redisUrl)('retries failed ingestion and persists sche
     await db.$disconnect();
   }
 }, 12000);
+
+it.skipIf(!databaseUrl)('refreshes metadata without changing the listing id or creating a second row', async () => {
+  const { importBoard } = await import('./discovery.js');
+  const db = new PrismaClient({ datasourceUrl: databaseUrl! });
+  const owner = await db.user.create({ data: { email: `${crypto.randomUUID()}@example.test`, passwordHash: 'fixture' } });
+  try {
+    const input = { provider: 'greenhouse', board: 'fixture', company: 'Fixture Co' } as const;
+    const data = { externalId: 'once', title: 'Fixture Engineer', description: 'Required skills: React and TypeScript.', location: 'Remote', url: 'https://example.test/once' };
+    const initial = await importBoard(db, input, owner.id, async () => [data]);
+    const id = initial.jobs[0].id;
+    await db.job.update({ where: { id }, data: { saved: true } });
+    const date = new Date('2026-12-20T12:00:00Z');
+    const second = await importBoard(db, input, owner.id, async () => [{ ...data, sourcePostedAt: date, sourceUpdatedAt: date }]);
+    expect(second).toMatchObject({ imported: 0, duplicates: 1, jobs: [] });
+    await importBoard(db, input, owner.id, async () => [{ ...data, sourceUpdatedAt: new Date('2026-12-19T12:00:00Z') }]);
+    expect(await db.job.findMany({ where: { userId: owner.id } })).toMatchObject([{ id, saved: true, sourcePostedAt: date, sourceUpdatedAt: date }]);
+  } finally { await db.user.delete({ where: { id: owner.id } }); await db.$disconnect(); }
+});
