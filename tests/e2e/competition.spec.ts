@@ -138,3 +138,45 @@ test('inspect all implemented Chrome pages at desktop and mobile widths', async 
     expect(failures).toEqual([]);
   } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
 });
+
+test('workspace controls persist across reloads and show honest empty states', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore a synthetic demo' }).click();
+  const selectPage = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+  try {
+    await selectPage('Recruiters');
+    await page.getByLabel('Email', { exact: true }).fill('candidate-provided@example.test');
+    await page.getByLabel('Company', { exact: true }).fill('Example Recruiting');
+    await page.getByLabel('Source description').fill('Candidate-provided official recruitment post');
+    await page.getByRole('button', { name: 'Save contact' }).click();
+    await expect(page.getByText('Contact saved with candidate-provided provenance.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /candidate-provided@example.test/ })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Remove contact' }).click();
+    await expect(page.getByText('No matching contacts.')).toBeVisible();
+
+    await selectPage('Profile');
+    await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+    await page.getByLabel('Preferred roles').fill('Frontend Engineering');
+    await page.getByLabel('Daily Gmail application limit').fill('2');
+    await page.getByLabel('Block unpaid roles').uncheck();
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+    await expect(page.getByLabel('Daily Gmail application limit')).toHaveValue('2');
+    await expect(page.getByLabel('Block unpaid roles')).not.toBeChecked();
+    const exported = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export workspace data' }).click();
+    expect((await exported).suggestedFilename()).toBe('careerpilot-export.json');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByLabel('Go to page').selectOption('Saved jobs');
+    await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Delete account' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to CareerPilot' })).toBeVisible();
+  } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
+});

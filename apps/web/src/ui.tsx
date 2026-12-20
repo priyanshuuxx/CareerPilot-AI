@@ -326,6 +326,10 @@ export default function App() {
   }
 
   return <div className={sidebar ? 'shell shell-compact' : 'shell'}>
+    <a className="skip-link" href="#workspace-content" onClick={event => {
+      event.preventDefault();
+      document.getElementById('workspace-content')?.focus();
+    }}>Skip to content</a>
     <aside>
       <button type="button" className="sidebar-control secondary" aria-label={sidebar ? 'Expand sidebar' : 'Collapse sidebar'}
         aria-expanded={!sidebar} onClick={() => setSidebar(value => !value)}>{sidebar ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
@@ -338,7 +342,10 @@ export default function App() {
       <div className="sideBottom"><span className="avatar" aria-hidden>{profile?.name.slice(0, 2).toUpperCase()}</span><strong>{profile?.name}</strong>
         <button className="link" aria-label="Sign out" disabled={busy} onClick={() => void perform(async () => { await api('/auth/logout', 'POST'); forgetSession(); })}><LogOut size={16} /></button></div>
     </aside>
-    <main>
+    <main id="workspace-content" tabIndex={-1}>
+      <label className="mobile-page">Go to page<select value={page} onChange={event => setPage(event.target.value as Page)}>
+        {pages.map(([name]) => <option key={name} value={name}>{name}</option>)}
+      </select></label>
       <header><h1>{page}</h1><div className="headerRight">{session.demo && <span className="badge amber">Synthetic demo</span>}<button className="primary" onClick={openImport}><Plus size={16} /> Import a job</button></div></header>
       {messages}
       {page === 'Overview' && <>
@@ -405,15 +412,8 @@ export default function App() {
       </>}
       {page === 'Saved jobs' && renderJobs(jobs.filter(job => job.saved))}
       {page === 'Intelligence' && (intelligence ? <>
-        <section className="form">
-          <h2>Skills connected to your opportunities</h2>
-          <p>Select a profile skill to highlight listings with supporting qualifications text.</p>
-          <div className="actionRow" role="group" aria-label="Profile skills">
-            <button className="secondary" aria-pressed={selectedSkill === ''} onClick={() => setSelectedSkill('')}>All opportunities</button>
-            {[...new Set(intelligence.skills)].map(skill => <button key={skill} className="secondary" aria-pressed={selectedSkill === skill} onClick={() => setSelectedSkill(skill)}>{skill}</button>)}
-          </div>
-        </section>
-        <CareerGraph skills={intelligence.skills} opportunities={intelligence.opportunities} projects={profile?.projects} />
+        <CareerGraph skills={intelligence.skills} opportunities={intelligence.opportunities} projects={profile?.projects}
+          node={selectedSkill} onSelectSkill={setSelectedSkill} />
         <div className="sectionHead"><div><h2>Ranked opportunities</h2><p>Ordered by restrictions, mandatory conflicts, and a rank based on fit, recency, evidence and application access. Up to 100 recent listings.</p></div></div>
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).map(item =>
           <article className="form" key={item.id}><h3>{item.title} · {item.company}</h3>
@@ -666,7 +666,11 @@ export default function App() {
           </div>
           {automationPreview?.scheduleId === schedule.id && <p role="status">Dry run · {automationPreview.source}/{automationPreview.board} · up to {automationPreview.imports} listings, {automationPreview.maximumDraftsPerRun} drafts, {automationPreview.sends} sends. Next run {new Date(automationPreview.nextRun).toLocaleString()}.</p>}
           <ul>{schedule.runs.map(run => <li key={run.id}>{format(run.status)} · {run.imported} imported · {run.prepared} drafts · {new Date(run.updatedAt).toLocaleString()}
-            {run.error && <p>{run.error}</p>}</li>)}</ul>
+            {run.error && <p>{run.error}</p>}
+            {run.status === 'failed' && !schedule.stopped && session.automation && <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
+              await api(`/automation/${schedule.id}/retry/${run.id}`, 'POST');
+              setNotice('Retry queued. Refresh activity to view the attempt.');
+            })}>Retry failed run</button>}</li>)}</ul>
         </section>)}
       </>}
       {page === 'Profile' && profile && <><form className="form" onSubmit={saveProfile}>

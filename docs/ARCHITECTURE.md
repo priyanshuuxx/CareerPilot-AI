@@ -33,3 +33,9 @@ stateDiagram-v2
   delivery_uncertain --> applied: manual thread sync confirms
   applied --> recruiter_replied: tracked thread metadata
 ```
+
+## Competition evidence paths
+
+The workspace service records registry checks, recruiter-address provenance, AI and deterministic decisions, and resume reviews. The tracker separates Gmail-verified status, explicit simulation, and candidate-reported evidence. Owner-scoped activity and impact endpoints reconstruct history. The browser assistant is a separate local preview process using a candidate-approved plan. It has no submission capability.
+
+Gmail metadata and GLEIF lookups have independent provider boundaries. Workflows may report an ambiguous result or unavailable provider. A configured OpenAI model produces suggestions from bounded evidence. It has no access to application approval or submission actions.

@@ -20,11 +20,14 @@ Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Exp
 ## What is available
 
 - Accounts with isolated PostgreSQL workspaces and one-time password recovery, an editable candidate profile, PDF version storage and text extraction, keyword comparison, data export, and account deletion.
-- Pasted job descriptions, public Greenhouse and Lever board imports, and search across imported listings.
+- Pasted job descriptions, CSV, public Greenhouse and Lever boards, and independent legal-entity evidence from GLEIF.
 - Qualification and risk evidence, interview practice, editable email drafts, explicit approval, application history, and CSV export.
 - Demo-only submission and reply simulation. Demo status is labeled in the interface and differs from the real Gmail statuses.
 - Gmail OAuth, optional resume attachment, verification in Gmail Sent mail, and manual reply checks. The live flow requires Google configuration and remains unverified in this project.
 - Optional OpenAI interview questions with structured output and evidence checks. Local interview practice is always available.
-- Redis/BullMQ discovery schedules and persisted execution results.
+- Redis/BullMQ discovery and draft-preparation schedules, dry runs, and persisted execution results.
+- Sourced recruiter contacts, Kanban outcomes, resume review approvals and cover-letter PDF export, browser-assisted preview, and a persisted decision timeline.
 
 See [Demo guide](docs/DEMO_GUIDE.md) for the walkthrough, [Deployment](docs/DEPLOYMENT.md) for environment settings, [Testing](docs/TESTING.md) for results, and [Known limitations](docs/KNOWN_LIMITATIONS.md) for acceptance gaps.
+
+See [Master requirements audit](docs/MASTER_REQUIREMENTS_AUDIT.md) for acceptance status and [Competition submission](docs/COMPETITION_SUBMISSION.md) for the organizer’s published requirements and unresolved submission checks.

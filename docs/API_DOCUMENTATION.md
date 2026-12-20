@@ -23,3 +23,20 @@ All paths begin with `/api`. The API uses JSON unless indicated, and session coo
 | `POST /automation/:id/run` | Queue an immediate discovery import |
 
 Conflict responses use 409. Missing or privately owned resources return 404. Blocked application preparation returns 422. A lost or uncertain Gmail send updates the record and requires manual review. See the [deployment guide](DEPLOYMENT.md) for provider configuration.
+
+## Competition workflow routes
+
+| Routes | Behavior |
+| --- | --- |
+| `POST /jobs/csv` | Bounded CSV import with deduplication and invalid-row feedback |
+| `GET /jobs/:id/company`, `POST /jobs/:id/company` | Owner-scoped registry history and independent lookup |
+| `GET /recruiters`, `POST /recruiters`, `PATCH /recruiters/:id`, `DELETE /recruiters/:id` | Manage recruitment contacts and source evidence |
+| `POST /jobs/:id/recruiters` | Extract explicit addresses from a listing |
+| `POST /jobs/:id/insights`, `GET /jobs/:id/timeline`, `GET /activity` | Grounded suggestions, candidate decision history and execution replay |
+| `POST /jobs/:id/practice-feedback` | Local feedback for answer structure |
+| `GET /resumes/:id/profile-suggestions` | Return limited proposals for candidate confirmation |
+| `GET /resumes/:id/reviews`, `POST /resumes/:id/reviews`, `PATCH /resumes/:id/reviews/:reviewId`, `GET /resumes/:id/reviews/:reviewId/pdf` | Persist reviews, record approval and export approved cover letter |
+| `POST /applications/:id/quality`, `POST /applications/:id/handoff`, `PATCH /applications/:id/tracking` | Dry run, browser plan, candidate-reported outcome, notes and dates |
+| `GET /mailbox`, `GET /applications/:id/follow-up` | Tracked metadata and follow-up draft |
+| `GET /impact`, `GET /providers` | Recorded impact and provider configuration status |
+| `GET /automation/:id/preview`, `POST /automation/:id/retry/:runId` | Non-executing preview and deliberate retry of a failed schedule |

@@ -30,3 +30,12 @@ Update this file with actual commands, outcomes, and decisions. Do not infer mod
 - Docker Desktop started successfully. Default port 5432 was in use, so Compose PostgreSQL and Redis ran on verified alternate loopback ports. Applied all five migrations and reran 13 service and contract tests and three Chrome workflows successfully against Compose services.
 - Aborted the application image build during Docker Hub base-layer transfers after nearly three minutes with only a small portion of the large layers downloaded. No image build or staging rollout is claimed.
 - The local preview uses the verified Compose services. Its development environment file is ignored by Git. No external applications or paid API requests were made.
+
+## Competition implementation and continuation
+
+- User direction included “Begin by resolving the failed Playwright tests, browser helper refactoring, and company registry verification.” The runtime identifies the model as `gpt-6.2-sol`.
+- Preserved the previous working tree and checkpointed as commit `318950f`. Added migration 00600, company and recruiter evidence, application quality and tracking tools, resume review, job decision events, an authorized browser preview helper, and workflow and accessibility tests.
+- Diagnosed the Playwright helper's `import.meta` failure under the test runner by splitting the executable and reusable form helper. Fixed contrast failures from the page matrix and ambiguous selectors that matched hidden select options as well as visible status badges.
+- Registry testing first saw a Node connection timeout. IPv4 and IPv6 curl probes returned live data. A later direct Node call and the owner-scoped API route succeeded. Deutsche Bank produced two exact-name records, so the app reported ambiguity. Optional LEI filtering provides evidence for disambiguation.
+- Ran a clean `git archive` checkout, `npm ci`, Prisma generation, all six migrations into an empty database, lint, typecheck, service/API tests, build, and Chrome. Reran changes against the same independent database. See [Testing](TESTING.md) for counts and measurement scope.
+- Read the organizer’s public page and recorded published rules and unknowns in [Competition submission](COMPETITION_SUBMISSION.md). No private invite materials, live Gmail send authorization, or billable model credentials were provided.

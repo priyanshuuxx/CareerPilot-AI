@@ -61,3 +61,5 @@ Configure values in the server secret store. In a private local workspace, use t
 | Gmail | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, exact `GMAIL_REDIRECT_URI`, and a generated `GMAIL_TOKEN_KEY` | Enable Gmail API, add the test Google account to the OAuth consent configuration, then authorize that account in the browser. A separate explicit authorization and a controlled recipient are required for a live test email |
 
 Use **Integrations → Check provider configuration** to verify presence of configuration. This action makes no external calls and reports configuration separately from evidence of live provider success.
+
+If Docker Hub is slow, the base image may be supplied through a digest-matched official mirror using `--build-arg NODE_BASE_IMAGE=...`. The release check is a successful final image build and container smoke test. Resolving a mirror manifest alone does not satisfy that check.

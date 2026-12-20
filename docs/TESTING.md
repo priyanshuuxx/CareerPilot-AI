@@ -34,3 +34,27 @@ npm audit --audit-level=high
 ```
 
 Coverage includes authentication, one-time account recovery and isolation, application uniqueness and status transitions, real PDF extraction, adapter normalization and upstream errors, persistent worker retry, OAuth token encryption and Gmail metadata contracts, structured AI validation, and a synthetic browser lifecycle. See [Interaction audit](INTERACTION_AUDIT.md) for browser coverage limits.
+
+## Competition continuation verification
+
+A clean archive of commit `318950f` installed 350 packages with `npm ci`, generated Prisma, applied six migrations to an empty Compose PostgreSQL database, and passed lint, typecheck, the production builds, 21 service tests, and six Chrome scenarios. The working tree was then retested with the expanded interaction suite. See the latest results below.
+
+| Check | Latest local evidence |
+| --- | --- |
+| PostgreSQL and Redis | Both containers healthy on localhost. Clean and upgrade migration paths passed |
+| Unit and service tests | 21 passed across six files, with live PostgreSQL and Redis plus provider fixtures |
+| Chrome | Seven scenarios on local Chrome 159. Matrix visits 15 workspace screens at 1280 px and 390 px in both themes |
+| Accessibility | No violations reported by the selected WCAG axe tags in the passing page matrix. No horizontal document overflow detected |
+| GLEIF | Live app route returned HTTP 201 and two exact legal-name matches for Deutsche Bank. Result retained as ambiguous |
+| Browser helper | Loopback-only test destination. Filled two allowed fields and blocked the attempted write |
+| npm audit | Zero known vulnerabilities reported by npm |
+| Local health latency | 30 warmed sequential requests. Median 3.5 ms, p95 7.9 ms |
+| Frontend build | 219.97 kB JavaScript and 11.97 kB CSS, 66.08 kB and 3.34 kB gzip |
+| Chrome navigation | One local run recorded approximately 27 ms to DOMContentLoaded. No load, remote or Lighthouse benchmark is implied |
+| Gmail and OpenAI | Local contract and output tests only. Live credentials and authorization absent |
+
+The Chrome matrix uses application renders and screenshot artifacts. Tests cover only the named paths in the [interaction audit](INTERACTION_AUDIT.md). The standalone application image and externally hosted CI execution are distinct from Compose database/cache verification.
+
+A separate local process running the built API was stopped and restarted against the fresh Compose database. The same session cookie returned all three original synthetic listing IDs after restart. The synthetic account was removed after the test.
+
+The application image build remained unverified. Docker Hub and the byte-identical public ECR and Google mirrors exposed the official base image manifest. Docker Desktop transferred roughly 30 MB of a 51 MB layer after more than 20 minutes. A bounded direct Google mirror fetch timed out after 35 seconds having transferred 1.49 MB. CI includes the application image build and smoke test for a runner with a working download path.

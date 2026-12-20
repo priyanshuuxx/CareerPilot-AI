@@ -90,6 +90,17 @@ test('PDF version review, keyword evidence, and optional schedule controls', asy
       await page.getByLabel('Interval in hours', { exact: true }).fill('12');
       await page.getByRole('button', { name: 'Save interval' }).click();
       await expect(page.getByRole('status')).toContainText('Schedule updated.');
+      await page.getByRole('button', { name: 'Preview schedule' }).click();
+      await expect(page.getByText(/Dry run · greenhouse\/synthetic-board/)).toBeVisible();
+      await page.getByRole('button', { name: 'Resume', exact: true }).click();
+      await expect(page.getByText(/Next import/)).toBeVisible();
+      await page.getByRole('button', { name: 'Stop schedule' }).click();
+      await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Run now' })).toBeDisabled();
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.getByRole('button', { name: 'Refresh activity' }).click();
+      await expect(page.getByText(/Next import/)).toBeVisible();
+
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'Delete schedule' }).click();
       await expect(page.getByText('No schedules have been created.')).toBeVisible();

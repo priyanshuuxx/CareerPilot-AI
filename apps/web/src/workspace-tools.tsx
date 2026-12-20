@@ -322,12 +322,13 @@ export function TrackerBoard<T extends { id: string; status: string }>({ entries
   </div>;
 }
 
-export function CareerGraph({ skills, opportunities, projects }: {
+export function CareerGraph({ skills, opportunities, projects, node, onSelectSkill }: {
   skills: string[];
   opportunities: { id: string; title: string; company: string; keywords: { skill: string; evidence: string }[] }[];
   projects?: string;
+  node: string;
+  onSelectSkill: (skill: string) => void;
 }) {
-  const [node, setNode] = useState('');
   const [jobId, setJobId] = useState('');
   const connected = opportunities.filter(job => !node || job.keywords.some(match => match.skill === node));
   const activeJob = connected.find(job => job.id === jobId);
@@ -337,9 +338,9 @@ export function CareerGraph({ skills, opportunities, projects }: {
     <h2>Career intelligence graph</h2>
     <p>Select a skill, then a linked role to see the job text connecting them.</p>
     <div className="career-graph">
-      <section aria-label="Skill nodes"><h3>Skills</h3><button className="secondary" aria-pressed={!node} onClick={() => { setNode(''); setJobId(''); }}>All skills</button>
+      <section aria-label="Skill nodes"><h3>Skills</h3><button className="secondary" aria-pressed={!node} onClick={() => { onSelectSkill(''); setJobId(''); }}>All skills</button>
         {[...new Set(skills)].map(skill => <button className="secondary" key={skill} aria-pressed={node === skill}
-          onClick={() => { setNode(skill); setJobId(''); }}>{skill}</button>)}</section>
+          onClick={() => { onSelectSkill(skill); setJobId(''); }}>{skill}</button>)}</section>
       <section aria-label="Role nodes"><h3>Linked roles</h3>{connected.slice(0, 14).map(job => <button className="secondary" key={job.id}
         aria-pressed={activeJob?.id === job.id} onClick={() => setJobId(job.id)}>{job.title} · {job.company}</button>)}
       {connected.length === 0 && <p>No evidence links for this skill.</p>}</section>

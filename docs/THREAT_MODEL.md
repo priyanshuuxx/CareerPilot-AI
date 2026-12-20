@@ -12,3 +12,11 @@
 | Background work | Database ownership and schedule state, limited worker concurrency, exponential retry, deduplication | Rate limits are not distributed. Redis should be private and authenticated for deployment |
 
 Account deletion removes database records through foreign-key cascade. Backup retention is a deployment responsibility. Application logs should contain outcomes and error classes without candidate or token data.
+
+## Competition workflow additions
+
+- The registry adapter connects only to GLEIF over HTTPS. Legal name and optional LEI are validated and encoded as query parameters. Response size and duration are bounded. The system stores uncertainty instead of converting a lookup into a listing endorsement.
+- The recruiter directory treats addresses as unverified source evidence. Linked jobs, contacts, resume reviews, and decision events inherit workspace ownership.
+- Browser assistance uses an isolated local browser context, an explicitly authorized origin, request filtering, and a small allowlist of editable fields. The helper blocks WebSockets and service workers. It never submits. The local handoff JSON contains candidate data and is ignored by Git.
+- OpenAI receives bounded job excerpts and limited candidate facts after a deliberate action. Resume suggestions use skill overlaps only. Validation rejects unknown evidence IDs, and the model has no application mutation tools. Model output remains advisory.
+- The Gmail quality guard enforces known eligibility and promised attachments before a send. Possible email categories are subject-only hints and never automatically set an interview or rejection outcome.

@@ -183,7 +183,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         durationMs: Date.now() - started, model: account.demo ? null : process.env.OPENAI_MODEL,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
         detail: { source, estimatedCostUsd: account.demo ? null : estimateCost(result.inputTokens, result.outputTokens),
-          items: result.items.map(item => ({ title: item.title, evidence: item.evidence })) },
+          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })) },
       } });
       return res.json({ ...result, source });
     } catch {

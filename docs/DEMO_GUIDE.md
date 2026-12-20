@@ -25,3 +25,11 @@
 - [ ] Verify live Gmail and OpenAI in authorized test accounts
 - [ ] Validate production Docker and staging deployment
 - [ ] Record an end-to-end competition demo and submit through the official channel
+
+## Full synthetic route
+
+Use the **Compare job evidence** shortcut on Overview. In the Tern listing, expand **Decision timeline and insights**, then simulate an eligibility insight. The timeline labels this as synthetic. Compare the two other listings to see an academic conflict and a payment restriction.
+
+Check Tern under **Company checks** and discover its synthetic hiring address under **Recruiters**. In the tracker, approve a prepared draft, run the quality dry run, and preview the browser handoff. Simulate submission and a recruiter reply. The history retains the simulated send even after you record an interview outcome or move the card to Offer. The **Email workspace** shows the recorded synthetic reply.
+
+Complete an interview practice answer, upload a synthetic PDF and approve a resume review. **Intelligence** links skills to listing evidence. **Analytics** reports recorded events and identifies estimates explicitly. **Activity replay** shows the sequence of decisions. For the organizer's published process and the remaining submission checks, see [Competition submission](COMPETITION_SUBMISSION.md).

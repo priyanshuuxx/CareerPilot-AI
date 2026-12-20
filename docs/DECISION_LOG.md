@@ -11,3 +11,10 @@ Use imported job descriptions and deterministic eligibility rules as the first w
 - Use text evidence and conservative uncertainty in the local assessment. OpenAI is optional, receives bounded job excerpts only, and cannot call any tools or mutate application state.
 - Keep the synthetic mode on the same schema and services as regular accounts and use distinct simulated statuses.
 - Pin patched transitive dependencies where required. Confirm installed versions with `npm ls` and exercise Prisma generation, migrations, lint, tests, build, and npm audit.
+
+## 2026-12-20 — Competition verification and source boundaries
+
+- Use GLEIF for independent legal-entity evidence. Preserve ambiguity, document uncertainty, and allow a candidate to supply a known LEI. A legal-entity match leaves domain, listing, and recruiter authority unverified.
+- Use the candidate’s browser for assisted preview with a fixed permitted origin. Restrict filled inputs and block writes. Candidate-supplied outcome references have a separate status from Gmail-confirmed and simulated outcomes.
+- Use server-controlled OpenAI credentials and Structured Outputs. Candidate consent gates the listing excerpts and minimal profile facts. Preserve deterministic eligibility and manual application approval.
+- Store job decision events, review approvals, scheduled run outcomes, and candidate-reported pipeline events. Compute impact from these records and label time estimates separately.

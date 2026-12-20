@@ -18,6 +18,7 @@ describe.skipIf(!url)('PostgreSQL lifecycle', () => {
     const aliceEmail = `${crypto.randomUUID()}@example.test`;
     const bobEmail = `${crypto.randomUUID()}@example.test`;
     await request(app).get('/api/jobs').expect(401);
+    await request(app).post('/api/auth/demo').set('Sec-Fetch-Site', 'cross-site').expect(403);
     await request(app).post('/api/auth/register').set('Origin', 'https://other.example.test').send({}).expect(403);
     try {
       const registration = await alice.post('/api/auth/register').send({ name: 'Alice', email: aliceEmail, password }).expect(201);

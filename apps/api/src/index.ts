@@ -80,6 +80,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (req.get('sec-fetch-site') === 'cross-site') return res.status(403).json({ error: 'Cross-site writes are not allowed' });
       const allowed = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
       if (req.get('origin') && req.get('origin') !== allowed) return res.status(403).json({ error: 'Request origin is not allowed' });
     }
@@ -486,6 +487,18 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100,
     });
     return res.status(202).json({ queued: true });
+  }));
+  app.post('/api/automation/:id/retry/:runId', limitAuth, wrap(async (req, res) => {
+    if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
+    const run = await db.discoveryRun.findFirstOrThrow({
+      where: { id: String(req.params.runId), scheduleId: String(req.params.id), schedule: { userId: owner(res).id, stopped: false } },
+    });
+    if (run.status !== 'failed') return res.status(409).json({ error: 'Only failed runs can be retried' });
+    const retryId = `${run.id}-retry-${Math.floor(Date.now() / 60_000)}`;
+    await discovery.queue.add('import', { scheduleId: run.scheduleId }, {
+      jobId: retryId, attempts: 3, backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100,
+    });
+    return res.status(202).json({ queued: true, retryOf: run.id });
   }));
   app.delete('/api/automation/:id', wrap(async (req, res) => {
     await db.discoverySchedule.delete({ where: { id: String(req.params.id), userId: owner(res).id } });
