@@ -6,6 +6,6 @@
 - Resume text extraction handles text PDFs and the first ten pages. Scanned PDFs require OCR, which is pending. Profile fields are verified or entered manually. Resume rewriting and PDF generation are pending.
 - Public board import fetches at most 25 usable candidates from each response. Sources other than Greenhouse and Lever use pasted text and an optional listing link. Job expiry, board health, cross-provider deduplication, and broader job aggregation are pending.
 - Redis supports discovery imports, pause/resume, run now, and persisted recent results. It does not send applications automatically. Full cancellation, queue controls, reminders, and live updates are pending.
-- Password reset, email verification, additional user roles, account-wide retention jobs, and audit of all privileged actions are pending. Authentication throttling is local to each API process.
+- Password reset uses a previously generated one-time recovery code. Email-based recovery, email verification, additional user roles, account-wide retention jobs, and audit of all privileged actions are pending. Authentication throttling is local to each API process.
 - Tracker uses a list and history rather than the proposed Kanban. Recruiter directory, independent company verification, browser-assisted application, a full career graph, and advanced analytics remain pending.
 - Docker image validation, CI execution on a hosted runner, and a comprehensive audit across every proposed page remain pending. See the interaction audit for the tested scope.

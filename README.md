@@ -15,11 +15,11 @@ npm run db:migrate
 npm run dev
 ```
 
-Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Explore a synthetic demo**. The API readiness endpoint is [port 4000](http://127.0.0.1:4000/api/health). The default Compose credentials are for local development.
+Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Explore a synthetic demo**. The API readiness endpoint is [port 4000](http://127.0.0.1:4000/api/health). The default Compose credentials are for local development. If default ports are busy, set `CAREERPILOT_POSTGRES_PORT` and `CAREERPILOT_REDIS_PORT` in `.env` and use those same ports in the database and Redis URLs.
 
 ## What is available
 
-- Accounts with isolated PostgreSQL workspaces, an editable candidate profile, PDF version storage and text extraction, keyword comparison, data export, and account deletion.
+- Accounts with isolated PostgreSQL workspaces and one-time password recovery, an editable candidate profile, PDF version storage and text extraction, keyword comparison, data export, and account deletion.
 - Pasted job descriptions, public Greenhouse and Lever board imports, and search across imported listings.
 - Qualification and risk evidence, interview practice, editable email drafts, explicit approval, application history, and CSV export.
 - Demo-only submission and reply simulation. Demo status is labeled in the interface and differs from the real Gmail statuses.

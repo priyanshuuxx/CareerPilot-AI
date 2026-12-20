@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: careerpilot
       POSTGRES_PASSWORD: careerpilot_dev
       POSTGRES_DB: careerpilot
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:${CAREERPILOT_POSTGRES_PORT:-5432}:5432"]
     volumes: ["careerpilot_pg:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U careerpilot -d careerpilot"]
@@ -14,7 +14,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["127.0.0.1:${CAREERPILOT_REDIS_PORT:-6379}:6379"]
     command: ["redis-server", "--appendonly", "yes"]
     volumes: ["careerpilot_redis:/data"]
     healthcheck:

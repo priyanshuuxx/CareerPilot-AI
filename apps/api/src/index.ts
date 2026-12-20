@@ -87,14 +87,24 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     next();
   };
 
-  async function setSession(req: Request, res: Response, userId: string) {
+  async function setSession(req: Request, res: Response, userId: string, expectedPasswordHash?: string) {
     const token = sessionToken();
     const old = tokenFrom(req);
-    await db.$transaction([
-      db.session.deleteMany({ where: { OR: [{ expiresAt: { lte: new Date() } }, ...(old ? [{ tokenHash: digest(old) }] : [])] } }),
-      db.session.create({ data: { tokenHash: digest(token), userId, expiresAt: new Date(Date.now() + sessionLife) } }),
-    ]);
-    res.cookie('careerpilot_session', token, { ...cookie, maxAge: sessionLife });
+    const issued = await db.$transaction(async tx => {
+      if (expectedPasswordHash) {
+        // Serialize session issuance against a concurrent password reset.
+        const current = await tx.user.updateMany({
+          where: { id: userId, passwordHash: expectedPasswordHash },
+          data: { passwordHash: expectedPasswordHash },
+        });
+        if (!current.count) return false;
+      }
+      await tx.session.deleteMany({ where: { OR: [{ expiresAt: { lte: new Date() } }, ...(old ? [{ tokenHash: digest(old) }] : [])] } });
+      await tx.session.create({ data: { tokenHash: digest(token), userId, expiresAt: new Date(Date.now() + sessionLife) } });
+      return true;
+    });
+    if (issued) res.cookie('careerpilot_session', token, { ...cookie, maxAge: sessionLife });
+    return issued;
   }
 
   app.get('/api/health', wrap(async (_req, res) => {
@@ -118,8 +128,25 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const input = credentials.parse(req.body);
     const user = await db.user.findUnique({ where: { email: input.email } });
     if (!await validPassword(input.password, user?.passwordHash) || !user || user.demo) return res.status(401).json({ error: 'Invalid credentials' });
-    await setSession(req, res, user.id);
+    if (!await setSession(req, res, user.id, user.passwordHash)) return res.status(401).json({ error: 'Invalid credentials' });
     return res.json({ demo: false });
+  }));
+
+  app.post('/api/auth/recover', limitAuth, wrap(async (req, res) => {
+    const input = credentials.extend({ code: z.string().trim().regex(/^[a-f0-9]{64}$/) }).parse(req.body);
+    const record = await db.user.findUnique({ where: { email: input.email }, select: { id: true, demo: true } });
+    const passwordHash = await hashPassword(input.password);
+    if (!record || record.demo) return res.status(401).json({ error: 'Invalid recovery credentials' });
+    const changed = await db.$transaction(async tx => {
+      const user = await tx.user.updateMany({
+        where: { id: record.id, recoveryHash: digest(input.code) },
+        data: { passwordHash, recoveryHash: null },
+      });
+      if (user.count) await tx.session.deleteMany({ where: { userId: record.id } });
+      return user.count;
+    });
+    if (!changed) return res.status(401).json({ error: 'Invalid recovery credentials' });
+    return res.clearCookie('careerpilot_session', cookie).status(204).end();
   }));
 
   app.post('/api/auth/demo', limitAuth, wrap(async (req, res) => {
@@ -154,6 +181,18 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.post('/api/auth/logout', wrap(async (req, res) => {
     await db.session.deleteMany({ where: { tokenHash: digest(tokenFrom(req)!) } });
     res.clearCookie('careerpilot_session', cookie).status(204).end();
+  }));
+  app.post('/api/account/recovery-code', limitAuth, wrap(async (req, res) => {
+    const { id, demo } = owner(res);
+    const input = credentials.pick({ password: true }).parse(req.body);
+    const user = await db.user.findUniqueOrThrow({ where: { id }, select: { passwordHash: true } });
+    if (demo || !await validPassword(input.password, user.passwordHash)) return res.status(403).json({ error: 'Password verification failed' });
+    const code = sessionToken();
+    const result = await db.user.updateMany({
+      where: { id, passwordHash: user.passwordHash }, data: { recoveryHash: digest(code) },
+    });
+    if (!result.count) return res.status(409).json({ error: 'Password changed. Sign in again.' });
+    return res.status(201).json({ code });
   }));
   app.delete('/api/account', wrap(async (_req, res) => {
     const { id } = owner(res);

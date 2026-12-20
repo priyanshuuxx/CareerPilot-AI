@@ -6,6 +6,7 @@ All paths begin with `/api`. The API uses JSON unless indicated, and session coo
 | --- | --- |
 | `GET /health` | PostgreSQL readiness |
 | `POST /auth/register`, `/auth/login`, `/auth/demo`, `/auth/logout` | Establish or revoke a workspace session |
+| `POST /account/recovery-code`, `POST /auth/recover` | Generate a one-time code with the current password, or reset the password and revoke existing sessions |
 | `GET /session` | Current workspace mode and available services |
 | `GET /account/export`, `DELETE /account` | Export JSON or delete owned data |
 | `GET /profile`, `PUT /profile` | Read or replace the validated profile |

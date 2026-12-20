@@ -100,3 +100,46 @@ test('PDF version review, keyword evidence, and optional schedule controls', asy
     await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } });
   }
 });
+
+test('one-time recovery code resets the password through the account UI', async ({ page }) => {
+  const email = `browser-recovery-${crypto.randomUUID()}@example.test`;
+  const oldPassword = 'SyntheticOldPassword';
+  const newPassword = 'SyntheticNewPassword';
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Recovery Browser Test');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(oldPassword);
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  try {
+    await page.getByLabel('Current password', { exact: true }).fill(oldPassword);
+    await page.getByRole('button', { name: 'Generate recovery code' }).click();
+    const printed = page.getByRole('status').locator('code');
+    await expect(printed).toHaveText(/^[a-f0-9]{64}$/);
+    const recoveryCode = await printed.textContent();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Use a recovery code' }).click();
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('New password', { exact: true }).fill(newPassword);
+    await page.getByLabel('Recovery code', { exact: true }).fill(recoveryCode ?? '');
+    await page.getByRole('button', { name: 'Reset password', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('Password updated');
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(newPassword);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  } finally {
+    // Recover a signed-out test account for cleanup if an earlier browser step fails.
+    const options = { headers: { Origin: 'http://localhost:4100' } };
+    const removed = await page.request.delete('/api/account', options);
+    if (!removed.ok()) {
+      for (const password of [newPassword, oldPassword]) {
+        const signedIn = await page.request.post('/api/auth/login', { ...options, data: { email, password } });
+        if (signedIn.ok()) {
+          await page.request.delete('/api/account', options);
+          break;
+        }
+      }
+    }
+  }
+});

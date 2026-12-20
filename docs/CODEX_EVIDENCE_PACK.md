@@ -23,3 +23,10 @@ Update this file with actual commands, outcomes, and decisions. Do not infer mod
 - Verification includes `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e`, and PostgreSQL restart persistence. Counts and performance observations appear in [Testing](TESTING.md). The user authorized local development and test infrastructure. Public deployment, paid usage, and real application sending were outside that authorization.
 - Organizer searches did not establish a definitive public competition rubric. The checklist in [Demo guide](DEMO_GUIDE.md) remains provisional.
 - Git entries are captured in local Git history. This repository had no prior commits when implementation began.
+
+## Final local validation
+
+- Baseline implementation commit `c629b9c`. Follow-up added single-use password recovery and configurable Compose host ports.
+- Docker Desktop started successfully. Default port 5432 was in use, so Compose PostgreSQL and Redis ran on verified alternate loopback ports. Applied all five migrations and reran 13 service and contract tests and three Chrome workflows successfully against Compose services.
+- Aborted the application image build during Docker Hub base-layer transfers after nearly three minutes with only a small portion of the large layers downloaded. No image build or staging rollout is claimed.
+- The local preview uses the verified Compose services. Its development environment file is ignored by Git. No external applications or paid API requests were made.

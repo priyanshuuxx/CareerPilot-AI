@@ -39,4 +39,4 @@ Open **Integrations** and connect Gmail. Test using a controlled recipient only 
 
 ## Release gate
 
-CI config includes lint, typecheck, database and Redis tests, production build, and Chromium. The Docker daemon was unavailable locally. Validate the image, backup restore, OAuth consent and scopes, and TLS behavior in the deployment environment before processing real candidate data.
+CI config includes lint, typecheck, database and Redis tests, production build, and Chromium. Compose database and cache containers reached healthy status locally on alternate loopback ports. The application image build was interrupted while Docker Hub was still downloading its base layers. Validate the image, backup restore, OAuth consent and scopes, and TLS behavior in the deployment environment before processing real candidate data.

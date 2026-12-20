@@ -48,6 +48,8 @@ export default function App() {
   const [selectedSkill, setSelectedSkill] = useState('');
   const [profileStep, setProfileStep] = useState('Education');
   const [comparisons, setComparisons] = useState<Record<string, { matches: { term: string; evidence?: string }[] }>>({});
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -89,6 +91,9 @@ export default function App() {
     setInterview({});
     setFilter('');
     setDraft(emptyJob);
+    setRecoveryCode('');
+    setRecoveryMode(false);
+    setRegister(false);
     setShowImport(false);
   }
 
@@ -136,17 +141,30 @@ export default function App() {
   const messages = <>{error && <div className="error" role="alert">{error}</div>}{notice && <div className="notice" role="status">{notice}</div>}</>;
   if (session === undefined) return <div className="auth" role="status">Loading CareerPilot…</div>;
   if (!session) return <main className="auth">
-    <form className="form" onSubmit={signIn}>
+    <form className="form" onSubmit={event => {
+      if (!recoveryMode) return signIn(event);
+      event.preventDefault();
+      const form = event.currentTarget;
+      const fields = Object.fromEntries(new FormData(form));
+      void perform(async () => {
+        await api('/auth/recover', 'POST', fields);
+        form.reset();
+        setRecoveryMode(false);
+        setNotice('Password updated. Sign in with your new password.');
+      });
+    }}>
       <div className="brand"><Sparkles size={19} /> CareerPilot<b>AI</b></div>
-      <h1>{register ? 'Create your account' : 'Sign in to CareerPilot'}</h1>
+      <h1>{recoveryMode ? 'Reset your password' : register ? 'Create your account' : 'Sign in to CareerPilot'}</h1>
       {messages}
-      {register && <label>Name<input name="name" required maxLength={100} autoComplete="name" /></label>}
+      {register && !recoveryMode && <label>Name<input name="name" required maxLength={100} autoComplete="name" /></label>}
       <label>Email<input name="email" type="email" required autoComplete="email" /></label>
-      <label>Password<input name="password" type="password" required minLength={12} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} /></label>
+      <label>{recoveryMode ? 'New password' : 'Password'}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete={register || recoveryMode ? 'new-password' : 'current-password'} /></label>
+      {recoveryMode && <label>Recovery code<input name="code" required minLength={64} maxLength={64} autoComplete="off" /></label>}
       <div className="formFoot">
-        <button className="primary" disabled={busy}>{register ? 'Register' : 'Sign in'}</button>
-        <button type="button" className="link" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Back to sign in' : 'Create an account'}</button>
+        <button className="primary" disabled={busy}>{recoveryMode ? 'Reset password' : register ? 'Register' : 'Sign in'}</button>
+        <button type="button" className="link" onClick={() => { setRegister(!register && !recoveryMode); setRecoveryMode(false); setError(''); }}>{register || recoveryMode ? 'Back to sign in' : 'Create an account'}</button>
       </div>
+      {!register && !recoveryMode && <button type="button" className="link" onClick={() => { setRecoveryMode(true); setError(''); }}>Use a recovery code</button>}
       <hr />
       <button type="button" className="secondary" disabled={busy} onClick={() => signIn()}>Explore a synthetic demo</button>
     </form>
@@ -271,6 +289,7 @@ export default function App() {
       <div className="brand"><Sparkles size={17} /><span>CareerPilot<b>AI</b></span></div>
       <nav aria-label="Workspace">{pages.map(([label, Icon]) => <button key={label} aria-label={label} aria-current={page === label ? 'page' : undefined} className={page === label ? 'active' : ''} onClick={() => {
         setPage(label); setError(''); setNotice('');
+        if (label !== 'Profile') setRecoveryCode('');
         if (label === 'Intelligence') void perform(async () => setIntelligence(await api<Intelligence>('/intelligence')));
       }}><Icon size={17} />{label}</button>)}</nav>
       <div className="sideBottom"><span className="avatar" aria-hidden>{profile?.name.slice(0, 2).toUpperCase()}</span><strong>{profile?.name}</strong>
@@ -550,6 +569,21 @@ export default function App() {
         </fieldset>
         <button className="primary" disabled={busy}>Save profile</button>
       </form>
+      {!session.demo && <form className="form" onSubmit={event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const input = Object.fromEntries(new FormData(form));
+        void perform(async () => {
+          const result = await api<{ code: string }>('/account/recovery-code', 'POST', input);
+          setRecoveryCode(result.code);
+          form.reset();
+        });
+      }}>
+        <h2>Password recovery</h2><p>Keep a recovery code in a password manager. Generating a new code invalidates the previous one.</p>
+        <label>Current password<input name="password" type="password" autoComplete="current-password" minLength={12} maxLength={128} required /></label>
+        <button className="secondary" disabled={busy}>Generate recovery code</button>
+        {recoveryCode && <p className="preserve" role="status"><code>{recoveryCode}</code></p>}
+      </form>}
       <section className="form actionRow"><button className="secondary" onClick={() => setDark(!dark)}>{dark ? 'Use light theme' : 'Use dark theme'}</button>
         <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
           const data = await api('/account/export');

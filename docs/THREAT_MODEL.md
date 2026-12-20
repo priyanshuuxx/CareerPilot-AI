@@ -2,7 +2,7 @@
 
 | Boundary | Control | Remaining exposure |
 | --- | --- | --- |
-| Candidate workspace | Opaque expiring server sessions, owner-scoped queries, uniqueness constraints, and cascade deletion | Local rate limiting. No password reset or email verification |
+| Candidate workspace | Opaque expiring server sessions, owner-scoped queries, uniqueness constraints, and cascade deletion | Local rate limiting. Recovery requires a code generated while signed in. Email verification is pending |
 | Browser writes | Exact origin checks, same-site HTTP-only cookies, HTTPS secure cookies in production, Helmet, validated JSON | Production TLS and proxy review still required |
 | Resume uploads | Size and PDF signature checks, bounded Poppler subprocess, filename validation, private downloads | Keep Poppler patched. Stronger parser process isolation and retention are pending |
 | Job URL and feed | User-supplied links are stored. Only fixed provider hosts are fetched, with validated board names, redirects disabled, bounded response size and request time | Provider data remains untrusted. Requests are rate-limited at the API process |

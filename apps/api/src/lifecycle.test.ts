@@ -61,6 +61,26 @@ describe.skipIf(!url)('PostgreSQL lifecycle', () => {
     }
   });
 
+  it('resets a password once, revokes earlier sessions, and keeps recovery material private', async () => {
+    const email = `${crypto.randomUUID()}@example.test`;
+    const current = request.agent(app);
+    const login = request.agent(app);
+    const replacement = 'AnotherSyntheticPassword';
+    try {
+      await current.post('/api/auth/register').send({ name: 'Reset Test', email, password }).expect(201);
+      const { body } = await current.post('/api/account/recovery-code').send({ password }).expect(201);
+      expect(body.code).toMatch(/^[a-f0-9]{64}$/);
+      const { body: exported } = await current.get('/api/account/export').expect(200);
+      expect(exported).not.toHaveProperty('recoveryHash');
+      const payload = { email, password: replacement, code: body.code };
+      await login.post('/api/auth/recover').send(payload).expect(204);
+      await current.get('/api/session').expect(401);
+      await login.post('/api/auth/recover').send(payload).expect(401);
+      await login.post('/api/auth/login').send({ email, password }).expect(401);
+      await login.post('/api/auth/login').send({ email, password: replacement }).expect(200);
+    } finally { await db.user.deleteMany({ where: { email } }); }
+  });
+
   it('runs a private demo with explicit simulation steps and blocks risky jobs', async () => {
     const agent = request.agent(app);
     await agent.post('/api/auth/demo').expect(201);

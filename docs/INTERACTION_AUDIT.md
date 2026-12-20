@@ -4,7 +4,7 @@ This audit covers implemented screens. API tests and browser tests measure diffe
 
 | Screen | Interactions | Verification |
 | --- | --- | --- |
-| Entry | Register, sign in, launch demo | Register/login/logout through API tests. Demo through Playwright |
+| Entry | Register, sign in, recover password, launch demo | Registration, login, demo and recovery in Playwright. Session invalidation through API tests |
 | Overview | Navigate, analyze, practice interview, bookmark, prepare draft | Browser workflow exercises these actions |
 | Discover jobs | Import pasted description, search, listing details, public board import | Mobile import/search in Playwright. Provider schema tests and successful live API route imports |
 | Saved jobs | Add bookmark and visit saved list | Playwright |

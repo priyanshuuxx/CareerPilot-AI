@@ -11,6 +11,6 @@
 - [x] Implement application CSV, opportunity filtering, source analytics and theme control.
 - [x] Add CI, production build configuration, deployment instructions, demonstration guide and evidence.
 - [ ] Verify Gmail consent and live authorized send, reply sync, and live OpenAI output with test credentials.
-- [ ] Implement password reset, remaining eligibility policies, role-specific profile extraction, independent company verification, recruiter directory, and advanced application workflows.
+- [ ] Implement remaining eligibility policies, role-specific profile extraction, independent company verification, recruiter directory, and advanced application workflows.
 - [ ] Complete the remaining pages, Kanban and career graph, broad automated interaction coverage, and a full accessibility review.
 - [ ] Validate Docker build, production deployment and official submission requirements. See the known limitations.
