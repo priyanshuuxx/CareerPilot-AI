@@ -8,10 +8,12 @@ export const boardInput = z.object({
 
 const greenhouse = z.object({ jobs: z.array(z.object({
   id: z.number(), title: z.string(), absolute_url: z.string(), content: z.string().nullish(),
+  first_published: z.iso.datetime({ offset: true }).nullish(), updated_at: z.iso.datetime({ offset: true }).nullish(),
   location: z.object({ name: z.string() }).nullish(),
 })) });
 const lever = z.array(z.object({
   id: z.string(), text: z.string(), hostedUrl: z.string(), descriptionPlain: z.string().optional(),
+  createdAt: z.number().int().min(0).max(8640000000000000).optional(),
   lists: z.array(z.object({ text: z.string(), content: z.string() })).optional(),
   categories: z.object({ location: z.string().optional() }).optional(),
 }));
@@ -45,7 +47,12 @@ async function fetchBoard(url: string, fetcher: typeof fetch) {
   }
 }
 
-export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetch) {
+export type SourceListing = {
+  externalId: string; title: string; url: string; location: string; description: string;
+  sourcePostedAt?: Date; sourceUpdatedAt?: Date;
+};
+
+export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetch): Promise<SourceListing[]> {
   const { provider, board } = boardInput.parse(input);
   const url = provider === 'greenhouse'
     ? `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`
@@ -54,11 +61,13 @@ export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetc
   if (provider === 'greenhouse') {
     return greenhouse.parse(payload).jobs.slice(0, 25).map(job => ({
       externalId: String(job.id), title: job.title, url: job.absolute_url,
+      sourcePostedAt: job.first_published ? new Date(job.first_published) : undefined,
+      sourceUpdatedAt: job.updated_at ? new Date(job.updated_at) : undefined,
       location: job.location?.name ?? 'Unspecified', description: plainText(job.content ?? ''),
     }));
   }
   return lever.parse(payload).slice(0, 25).map(job => ({
-    externalId: job.id, title: job.text, url: job.hostedUrl, location: job.categories?.location ?? 'Unspecified',
+    externalId: job.id, title: job.text, url: job.hostedUrl, sourcePostedAt: job.createdAt ? new Date(job.createdAt) : undefined, location: job.categories?.location ?? 'Unspecified',
     description: [job.descriptionPlain, ...((job.lists ?? []).map(list => `${list.text}\n${plainText(list.content)}`))].filter(Boolean).join('\n'),
   }));
 }

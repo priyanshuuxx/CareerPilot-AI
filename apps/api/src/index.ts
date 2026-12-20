@@ -6,6 +6,8 @@ import express, { type NextFunction, type Request, type Response, type RequestHa
 import helmet from 'helmet';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { estimateCost } from './openai-transport.js';
+import { runtimeConfig } from './runtime-config.js';
 import { parseListingCsv } from './tabular-import.js';
 import { workspaceFeatures } from './workspace-features.js';
 import { prepareDraft, qualityReview } from './quality.js';
@@ -517,15 +519,18 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     ]);
     const opportunities = jobs.map(job => {
       const report = assess(candidate, job);
+      const activityDate = job.sourceUpdatedAt ?? job.sourcePostedAt ?? job.createdAt;
+      const ageDays = Math.max(0, Math.floor((Date.now() - activityDate.getTime()) / 86400000));
       return {
         id: job.id, title: job.title, company: job.company, score: report.score,
         classification: report.classification, blocked: report.risk.blocked,
         keywords: report.skills, risk: report.risk, createdAt: job.createdAt,
-        rank: report.score + Math.max(0, 10 - Math.floor((Date.now() - job.createdAt.getTime()) / 86400000))
+        rank: report.score + Math.max(0, 10 - ageDays)
           + (job.url ? 3 : 0) - (report.risk.level === 'caution' ? 10 : 0),
         rankingEvidence: [`Eligibility score ${report.score}`, job.url ? 'Listing link available' : 'No listing link',
           report.risk.level === 'caution' ? 'Caution penalty' : 'No caution penalty',
-          'Recent imports receive up to 10 points. Import date can differ from posting date.'],
+          job.sourceUpdatedAt ? `Source modified ${ageDays} days ago` : job.sourcePostedAt ? `Source posted ${ageDays} days ago` : `Imported ${ageDays} days ago. Posting date unavailable.`,
+          `Compensation: ${report.compensation.status.replaceAll('_', ' ')}`],
       };
     }).sort((left, right) => Number(left.blocked) - Number(right.blocked)
       || Number(left.classification === 'ineligible') - Number(right.classification === 'ineligible')
@@ -536,7 +541,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const [job, candidate] = await Promise.all([userJob(res, String(req.params.id)), userProfile(owner(res).id)]);
     const report = assess(candidate, job);
     await db.decisionEvent.create({ data: { jobId: job.id, step: 'eligibility_and_risk', outcome: report.classification,
-      detail: { score: report.score, checks: report.checks, skills: report.skills, risk: report.risk } } });
+      detail: { score: report.score, checks: report.checks, skills: report.skills, breakdown: report.breakdown, compensation: report.compensation, risk: report.risk } } });
     res.json(report);
   }));
 
@@ -560,11 +565,21 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const job = await userJob(res, String(req.params.id));
     const evidence = job.description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim().slice(0, 350))
       .filter(line => line.length >= 5).slice(0, 12);
+    const started = Date.now();
+    let generated: Awaited<ReturnType<typeof generateInterview>>;
     try {
-      return res.json({ questions: await generateInterview(job, evidence) });
+      generated = await generateInterview(job, evidence);
     } catch {
+      await db.decisionEvent.create({ data: { jobId: job.id, step: 'interview_practice', outcome: 'provider_unavailable',
+        durationMs: Date.now() - started, detail: {} } });
       return res.status(502).json({ error: 'AI practice could not be generated. Local interview practice is available.' });
     }
+    await db.decisionEvent.create({ data: {
+      jobId: job.id, step: 'interview_practice', outcome: 'openai', durationMs: Date.now() - started,
+      model: process.env.OPENAI_MODEL, inputTokens: generated.inputTokens, outputTokens: generated.outputTokens,
+      detail: { estimatedCostUsd: estimateCost(generated.inputTokens, generated.outputTokens), questionCount: generated.questions.length },
+    } });
+    return res.json({ ...generated, source: 'openai' });
   }));
   app.get('/api/applications', wrap(async (_req, res) => res.json(await db.application.findMany({
     where: { job: { userId: owner(res).id } }, orderBy: { createdAt: 'desc' }, include: { job: true, events: { orderBy: { createdAt: 'asc' } } },
@@ -640,12 +655,13 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const config = runtimeConfig(process.env);
   const db = new PrismaClient();
-  const port = Number(process.env.PORT ?? 4000);
-  const discovery = process.env.REDIS_URL
-    ? await startDiscovery(db, process.env.REDIS_URL).catch(() => { console.warn(JSON.stringify({ event: 'discovery_disabled' })); })
+  const port = config.PORT;
+  const discovery = config.REDIS_URL
+    ? await startDiscovery(db, config.REDIS_URL).catch(() => { console.warn(JSON.stringify({ event: 'discovery_disabled' })); })
     : undefined;
   const server = createServer(makeApp(db, discovery || undefined));
-  server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.info(JSON.stringify({ event: 'api_listening', port })));
+  server.listen(port, config.HOST, () => console.info(JSON.stringify({ event: 'api_listening', port })));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close(() => { void (async () => { await discovery?.close(); await db.$disconnect(); })(); }));
 }

@@ -18,11 +18,11 @@ export async function importBoard(
   fetchJobs = getBoard,
 ) {
   const candidates = await fetchJobs(input);
-  const records = candidates.flatMap(({ externalId, title, location, description, url }) => {
+  const records = candidates.flatMap(({ externalId, title, location, description, url, sourcePostedAt, sourceUpdatedAt }) => {
     if (title.trim().length < 2 || description.trim().length < 30 || !/^https?:\/\//i.test(url) || URL.canParse(url) === false) return [];
     return [{ title: title.trim().slice(0, 160), location: location.trim().slice(0, 160),
       description: description.trim().slice(0, 30000), url: url.length <= 2000 ? url : undefined,
-      company: input.company, userId, source: input.provider, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
+      company: input.company, userId, source: input.provider, sourcePostedAt, sourceUpdatedAt, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
   });
   const jobs = await db.job.createManyAndReturn({ data: records, skipDuplicates: true });
   return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };

@@ -2,10 +2,10 @@ import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, Lis
 import { useEffect, useState, type FormEvent } from 'react';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
-type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; saved: boolean };
+type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; sourcePostedAt?: string; sourceUpdatedAt?: string; saved: boolean };
 type Profile = { name: string; email: string; cgpa?: number; graduationYear?: number; degree?: string; specialization?: string; class10?: number; class12?: number; availability?: string; minCompensation?: string; internships?: string; github?: string; linkedin?: string; workMode?: string; canRelocate?: boolean; portfolio?: string; minStipend?: string; experienceYears?: number; rejectUnpaid?: boolean; dailyLimit?: number; skills: string[]; locations: string[]; exclusions: string[]; roles?: string; experience?: string; projects?: string };
 type Resume = { id: string; filename: string; text: string };
-type Analysis = { score: number; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean } };
+type Analysis = { score: number; breakdown: { factor: string; points: number; max: number }[]; missingSkills: string[]; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean } };
 type Interview = { question: string; guidance: string; evidence?: string };
 type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; stopped: boolean; timezone: string; localTime?: string; prepareDrafts: boolean; nextRun: string; runs: { id: string; status: string; imported: number; prepared: number; error?: string; updatedAt: string }[] };
 type Intelligence = { skills: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
@@ -70,6 +70,7 @@ export default function App() {
   const [providers, setProviders] = useState<{ openai: { configured: boolean; model?: string }; gmail: { configured: boolean; callback?: string } }>();
   const [selectedSkill, setSelectedSkill] = useState('');
   const [profileStep, setProfileStep] = useState('Education');
+  const [onboarding, setOnboarding] = useState(false);
   const [comparisons, setComparisons] = useState<Record<string, { matches: { term: string; evidence?: string }[] }>>({});
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -124,6 +125,7 @@ export default function App() {
     setIntelligence(undefined);
     setSelectedSkill('');
     setProfileStep('Education');
+    setOnboarding(false);
     setInterview({});
     setFilter('');
     setDraft(emptyJob);
@@ -169,14 +171,20 @@ export default function App() {
     void perform(async () => {
       await api<{ demo: boolean; ai?: boolean; automation?: boolean }>(event ? (register ? '/auth/register' : '/auth/login') : '/auth/demo', 'POST', values);
       await refresh();
-      if (event && register) setPage('Profile');
+      if (event && register) { setOnboarding(true); setProfileStep('Education'); setPage('Profile'); }
       setSession(await api<{ demo: boolean; ai?: boolean; automation?: boolean }>('/session'));
     });
   }
 
   const messages = <>{error && <div className="error" role="alert">{error}</div>}{notice && <div className="notice" role="status">{notice}</div>}</>;
   if (session === undefined) return <div className="auth" role="status">Loading CareerPilot…</div>;
-  if (!session) return <main className="auth">
+  if (!session) return <main className="auth landing">
+    <section className="landing-intro" aria-label="About CareerPilot">
+      <p className="landing-kicker">CareerPilot AI</p>
+      <h2>Find roles that fit.<br />Apply with evidence.</h2>
+      <p>Compare your profile with real job requirements, review risk signals, and track each application from draft to reply.</p>
+      <ul><li>See the evidence behind your match</li><li>Review every draft before sending</li><li>Explore a private synthetic workspace</li></ul>
+    </section>
     <form className="form" onSubmit={event => {
       if (!recoveryMode) return signIn(event);
       event.preventDefault();
@@ -236,6 +244,7 @@ export default function App() {
       setProfile(updated);
       setAnalysis({});
       setIntelligence(undefined);
+      if (onboarding) setOnboarding(false);
       setNotice('Profile saved.');
     });
   }
@@ -281,9 +290,16 @@ export default function App() {
             <li key={item.question}><strong>{item.question}</strong><p>{item.guidance}</p>{item.evidence && <blockquote>{item.evidence}</blockquote>}</li>
           )}</ol></details>}
           {interview[job.id] && <PracticeAnswer job={job} api={api} perform={perform} busy={busy} />}
+          {(job.sourcePostedAt || job.sourceUpdatedAt) && <p className="listing-date">
+            {job.sourcePostedAt && `Posted ${new Date(job.sourcePostedAt).toLocaleDateString()}`}
+            {job.sourceUpdatedAt && ` · Source updated ${new Date(job.sourceUpdatedAt).toLocaleDateString()}`}
+          </p>}
           <ListingTools job={job} api={api} perform={perform} busy={busy} ai={Boolean(session?.ai)} demo={Boolean(session?.demo)} />
           {report && <div className="analysis">
             <div><strong>{report.score}/100</strong><span className="badge">{format(report.classification)}</span><span className="badge amber">{format(report.risk.level)}</span></div>
+            <dl className="fit-breakdown">{report.breakdown.map(row => <div key={row.factor}><dt>{row.factor}</dt><dd>{row.points}/{row.max}</dd></div>)}</dl>
+            {report.missingSkills.length > 0 && <p>Skills to confirm: {report.missingSkills.join(', ')}</p>}
+
             <ul>{report.explanations.map((line, index) => <li key={index}>{line}</li>)}</ul>
             <p>Risk evidence · {report.risk.evidence}</p>
             {report.risk.blocked && <p>Draft preparation is blocked by the fee or excluded-company policy.</p>}
@@ -673,11 +689,23 @@ export default function App() {
             })}>Retry failed run</button>}</li>)}</ul>
         </section>)}
       </>}
-      {page === 'Profile' && profile && <><form className="form" onSubmit={saveProfile}>
+      {page === 'Profile' && profile && <><form className="form" onSubmit={saveProfile} onInvalid={event => {
+        const field = event.target as HTMLInputElement;
+        const section = field.closest('fieldset');
+        if (section?.hidden && section.dataset.step) {
+          event.preventDefault();
+          setProfileStep(section.dataset.step);
+          setTimeout(() => field.reportValidity(), 0);
+        }
+      }}>
+        {onboarding && <div className="onboarding-step">
+          <h2>Set up your career profile</h2>
+          <p>Step {['Education', 'Experience', 'Preferences'].indexOf(profileStep) + 1} of 3. You can update your details any time.</p>
+        </div>}
         <div className="actionRow" role="group" aria-label="Profile sections">
           {['Education', 'Experience', 'Preferences'].map(step => <button type="button" key={step} className="secondary" aria-pressed={profileStep === step} onClick={() => setProfileStep(step)}>{step}</button>)}
         </div>
-        <fieldset hidden={profileStep !== 'Education'}>
+        <fieldset data-step="Education" hidden={profileStep !== 'Education'}>
           <legend>Education and contact</legend>
           <div className="formGrid">
             <label>Name<input name="name" defaultValue={profile.name} required /></label>
@@ -690,7 +718,7 @@ export default function App() {
             <label>Class 12 percentage<input name="class12" type="number" min={0} max={100} step="any" defaultValue={profile.class12} /></label>
           </div>
         </fieldset>
-        <fieldset hidden={profileStep !== 'Experience'}>
+        <fieldset data-step="Experience" hidden={profileStep !== 'Experience'}>
           <legend>Experience and projects</legend>
           <div className="formGrid">
             <label>Skills, comma-separated<input name="skills" defaultValue={profile.skills.join(', ')} /></label>
@@ -701,26 +729,35 @@ export default function App() {
           <label>Internships<textarea name="internships" defaultValue={profile.internships} /></label>
           <label>Projects<textarea name="projects" defaultValue={profile.projects} /></label>
         </fieldset>
-        <fieldset hidden={profileStep !== 'Preferences'}>
+        <fieldset data-step="Preferences" hidden={profileStep !== 'Preferences'}>
           <legend>Job preferences</legend>
           <div className="formGrid">
             <label>Preferred roles<input name="roles" defaultValue={profile.roles} /></label>
             <label>Preferred locations, comma-separated<input name="locations" defaultValue={profile.locations.join(', ')} /></label>
             <label>Excluded companies, comma-separated<input name="exclusions" defaultValue={profile.exclusions.join(', ')} /></label>
             <label>Portfolio URL<input name="portfolio" type="url" defaultValue={profile.portfolio} /></label>
-            <label>Minimum stipend<input name="minStipend" defaultValue={profile.minStipend} /></label>
+            <label>Minimum stipend<input name="minStipend" placeholder="INR 10000/month" defaultValue={profile.minStipend} /></label>
             <label>Years of professional experience<input name="experienceYears" type="number" min={0} max={70} step="any" defaultValue={profile.experienceYears} /></label>
             <label>Daily Gmail application limit<input name="dailyLimit" type="number" min={1} max={50} defaultValue={profile.dailyLimit} /></label>
             <label className="checkField"><input type="checkbox" name="rejectUnpaid" defaultChecked={profile.rejectUnpaid !== false} /> Block unpaid roles</label>
             <label>Availability<input name="availability" defaultValue={profile.availability} /></label>
-            <label>Minimum compensation, with currency and period<input name="minCompensation" defaultValue={profile.minCompensation} /></label>
+            <label>Minimum compensation<input name="minCompensation" placeholder="INR 40000/month" defaultValue={profile.minCompensation} /></label>
             <label>Preferred work arrangement<select name="workMode" defaultValue={profile.workMode ?? ''}>
               <option value="">Any</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="on_site">On site</option>
             </select></label>
             <label className="checkField"><input type="checkbox" name="canRelocate" defaultChecked={profile.canRelocate} /> Willing to relocate</label>
           </div>
         </fieldset>
-        <button className="primary" disabled={busy}>Save profile</button>
+        <div className="actionRow">
+          {onboarding && profileStep !== 'Preferences' && <button type="button" className="secondary" onClick={event => {
+            const section = event.currentTarget.form?.querySelector('fieldset:not([hidden])');
+            const fields = Array.from(section?.querySelectorAll<HTMLInputElement>('input') ?? []);
+            const invalid = fields.find(input => !input.checkValidity());
+            if (invalid) { invalid.reportValidity(); return; }
+            setProfileStep(profileStep === 'Education' ? 'Experience' : 'Preferences');
+          }}>Next profile step</button>}
+          <button className="primary" disabled={busy}>Save profile</button>
+        </div>
       </form>
       {!session.demo && <form className="form" onSubmit={event => {
         event.preventDefault();

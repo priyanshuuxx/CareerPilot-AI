@@ -1,3 +1,5 @@
+import { parseCompensation } from './compensation.js';
+
 export interface Candidate {
   name: string;
   email: string;
@@ -13,9 +15,12 @@ export interface Candidate {
   dailyLimit?: number;
   experienceYears?: number;
   rejectUnpaid?: boolean;
+  minCompensation?: string;
+  minStipend?: string;
 }
 
 interface Vacancy {
+  title?: string;
   description: string;
   location: string;
   company: string;
@@ -68,16 +73,40 @@ export function assess(profile: Candidate, job: Vacancy) {
   const excluded = profile.exclusions.some(company => company.toLowerCase() === job.company.toLowerCase());
   const location = profile.locations.some(item => item.toLowerCase() === job.location.toLowerCase());
   const interest = profile.roles?.split(/[,;]/).some(role => role.trim().length >= 3 && 'title' in job && String(job.title).toLowerCase().includes(role.trim().toLowerCase()));
-  const points = (interest ? 5 : 0) + Math.min(35, skills.length * 10) + (checks.length && checks.every(check => check.result === 'pass') ? 20 : 0) + (location ? 10 : 0);
+  const requiredSkills = [...new Set(tech.flatMap(line => {
+    const explicit = line.match(/(?:required skills|must know)\s*:\s*([^.;]+)/i);
+    return explicit ? explicit[1].split(/,|\s+and\s+/i).map(item => item.trim()).filter(item => item.length >= 2 && item.length <= 60) : [];
+  }))];
+  const matchedRequirements = requiredSkills.filter(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase()));
+  const experience = checks.filter(check => check.explanation.startsWith('Required experience'));
+  const education = checks.filter(check => !experience.includes(check));
+  const preferredPay = /\bintern(?:ship)?\b/i.test(job.title ?? '') ? profile.minStipend || profile.minCompensation : profile.minCompensation;
+  const minimum = parseCompensation(preferredPay ?? '');
+  const postedPay = parseCompensation(clauses.find(line => /\b(salary|stipend|compensation|pay)\b/i.test(line) && parseCompensation(line)) ?? '');
+  const payComparable = minimum && postedPay && minimum.currency === postedPay.currency && minimum.period === postedPay.period;
+  const payDecision = payComparable ? postedPay.low >= minimum.low ? 'meets_minimum' : postedPay.high >= minimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
+  const breakdown = [
+    { factor: 'Skills', points: requiredSkills.length ? Math.round(35 * matchedRequirements.length / requiredSkills.length) : Math.min(35, skills.length * 10), max: 35 },
+    { factor: 'Education and graduation', points: education.length && education.every(check => check.result === 'pass') ? 20 : 0, max: 20 },
+    { factor: 'Experience', points: experience.length && experience.every(check => check.result === 'pass') ? 15 : 0, max: 15 },
+    { factor: 'Compensation', points: payDecision === 'meets_minimum' ? 15 : 0, max: 15 },
+    { factor: 'Location', points: location ? 10 : 0, max: 10 },
+    { factor: 'Role interest', points: interest ? 5 : 0, max: 5 },
+  ];
+  const points = breakdown.reduce((sum, row) => sum + row.points, 0);
   const failed = checks.some(check => check.result === 'fail');
   return {
     score: failed ? 0 : points,
     classification: failed ? 'ineligible' : skills.length || checks.some(check => check.result === 'pass') ? 'potentially_eligible' : 'insufficient_information',
     skills,
     checks,
+    breakdown,
+    compensation: { status: payDecision, listing: postedPay ?? null, preference: minimum ?? null },
+    missingSkills: requiredSkills.filter(item => !matchedRequirements.includes(item)),
     explanations: [...checks.map(check => check.explanation),
       ...skills.map(item => `${item.skill} appears in a qualifications clause.`),
       location ? 'Location matches a stated preference.' : 'Location preference match is unconfirmed.',
+      ...(postedPay ? [`Listed compensation ${postedPay.evidence}. ${payDecision === 'unknown' ? 'No comparable confirmed preference.' : payDecision.replaceAll('_', ' ')}.`] : []),
       ...(interest ? ['Listing title matches a stated role interest.'] : []),
       'Unverified requirements earn zero points. Review requirements in the original listing.'],
     risk: {

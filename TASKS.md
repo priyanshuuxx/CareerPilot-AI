@@ -35,3 +35,11 @@
 - [x] Verify fresh checkout, migrations, standalone build and final service/Chrome suites.
 - [ ] Complete Docker application image and smoke test. Base-layer transfer blocked local completion.
 - [ ] Complete remaining partial and missing rows in the master audit.
+
+## Final competition sprint
+
+- [x] Recover latest commits and extract the 67 internal gaps into the [execution checklist](docs/FINAL_SPRINT_CHECKLIST.md).
+- [x] Consolidate the five [provider blockers](docs/LIVE_VERIFICATION.md) and request participant materials.
+- [ ] Validate startup config, AI retry controls and weighted fit against service and Chrome tests.
+- [ ] Verify the container image, perform the synthetic benchmark and finish release evidence.
+- [ ] Map official participant requirements when the Starter Kit and form are supplied.

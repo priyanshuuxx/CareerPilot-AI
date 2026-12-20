@@ -1,0 +1,2 @@
+ALTER TABLE "Job" ADD COLUMN "sourcePostedAt" TIMESTAMP(3),
+ADD COLUMN "sourceUpdatedAt" TIMESTAMP(3);

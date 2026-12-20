@@ -18,3 +18,11 @@ Use imported job descriptions and deterministic eligibility rules as the first w
 - Use the candidate’s browser for assisted preview with a fixed permitted origin. Restrict filled inputs and block writes. Candidate-supplied outcome references have a separate status from Gmail-confirmed and simulated outcomes.
 - Use server-controlled OpenAI credentials and Structured Outputs. Candidate consent gates the listing excerpts and minimal profile facts. Preserve deterministic eligibility and manual application approval.
 - Store job decision events, review approvals, scheduled run outcomes, and candidate-reported pipeline events. Compute impact from these records and label time estimates separately.
+
+## Final sprint architecture deviations
+
+- Keep native controls and the existing CSS in place of Tailwind and shadcn/ui. The original technology rows remain visible. Native controls provide accessible form behavior and the Chrome matrix verifies the interface.
+- Keep hash navigation and native fetch instead of adding React Router and TanStack Query. Browser history, refresh and API error handling are covered. Query caching and invalidation are handled explicitly in the workspace.
+- Keep the accessible native activity chart and CSS rather than replacing them with Recharts and Framer Motion. Chart data comes from persisted activity. No motion framework is needed for the current interaction.
+- Retain Vitest, Supertest and Chrome functional tests as the primary suites. The React Testing Library row remains visible as a deviation.
+- Limit OpenAI retry to short, explicit transient rejections. A timeout or uncertain billing outcome does not trigger an automatic second request. Capture actual reported model tokens and elapsed time once credentials are configured.

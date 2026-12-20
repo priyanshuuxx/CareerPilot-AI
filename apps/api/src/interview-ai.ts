@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { openAiResponse } from './openai-transport.js';
 
 const questions = z.object({
   questions: z.array(z.object({
@@ -28,16 +29,14 @@ export function parseQuestions(payload: unknown, evidence: string[]) {
 }
 
 export function aiAvailable() {
-  return Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL);
+  const key = process.env.OPENAI_API_KEY?.trim();
+  const model = process.env.OPENAI_MODEL?.trim();
+  const placeholder = /^(?:your[ _-]|placeholder|replace[ _-]|changeme)/i;
+  return Boolean(key && model && !placeholder.test(key) && !placeholder.test(model));
 }
 
 export async function generateInterview(job: { title: string }, evidence: string[]) {
-  const response = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const response = await openAiResponse({
       model: process.env.OPENAI_MODEL,
       store: false,
       max_output_tokens: 1000,
@@ -55,8 +54,7 @@ export async function generateInterview(job: { title: string }, evidence: string
           },
         },
       },
-    }),
   });
-  if (!response.ok) throw Error('Interview provider unavailable');
-  return parseQuestions(await response.json(), evidence);
+  const usage = z.object({ usage: z.object({ input_tokens: z.number().int().nonnegative(), output_tokens: z.number().int().nonnegative() }).optional() }).parse(response).usage;
+  return { questions: parseQuestions(response, evidence), inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens };
 }

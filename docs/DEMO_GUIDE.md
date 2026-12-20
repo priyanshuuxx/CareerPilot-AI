@@ -33,3 +33,26 @@ Use the **Compare job evidence** shortcut on Overview. In the Tern listing, expa
 Check Tern under **Company checks** and discover its synthetic hiring address under **Recruiters**. In the tracker, approve a prepared draft, run the quality dry run, and preview the browser handoff. Simulate submission and a recruiter reply. The history retains the simulated send even after you record an interview outcome or move the card to Offer. The **Email workspace** shows the recorded synthetic reply.
 
 Complete an interview practice answer, upload a synthetic PDF and approve a resume review. **Intelligence** links skills to listing evidence. **Analytics** reports recorded events and identifies estimates explicitly. **Activity replay** shows the sequence of decisions. For the organizer's published process and the remaining submission checks, see [Competition submission](COMPETITION_SUBMISSION.md).
+
+## 60-second pitch
+
+A student finds three promising roles. One requires a higher CGPA, one asks for a fee, and one matches skills they can actually demonstrate. CareerPilot records that evidence, proposes a draft, checks it against the listing and candidate preferences, and waits for the student to approve. The student can track the response, practice for the interview, and see which repeated steps the app handled. The public demo uses synthetic data and clearly labels send and reply simulations.
+
+## Three-minute product walkthrough
+
+| Time | Action |
+| --- | --- |
+| 0:00–0:40 | Start the synthetic workspace, review the profile, and compare the three job outcomes |
+| 0:40–1:20 | Examine eligibility weights, payment evidence, the simulated registry result and a sourced recruitment address |
+| 1:20–2:15 | Prepare a draft, check quality, approve it, and simulate a send and reply. Show the resulting tracker history |
+| 2:15–3:00 | Practice an interview answer, open the decision replay and show recorded activity with clearly labeled estimates |
+
+## Five-minute technical walkthrough
+
+1. Show PostgreSQL ownership, deduplication and the consent-controlled application state machine.
+2. Run a synthetic assessment and explain the six score factors. Show a mandatory-cutoff override and an unknown input.
+3. Compare deterministic, synthetic, and configurable live model output paths. Show evidence validation, bounded transient retry and usage reporting.
+4. Show the organization registry boundary, mailbox metadata and Redis worker retry and stop tests. The local browser helper has no submission capability.
+5. Show the reproducible benchmark, Chrome matrix, genuine commits and remaining release checks.
+
+For a short presentation, use four slides covering student workload, evidence-driven workflow, verification and measured results, and release status. Keep the full engineering record in the repository.

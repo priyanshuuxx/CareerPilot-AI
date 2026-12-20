@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { assess, skillPattern, type Candidate } from './assessment.js';
 import { checkCompany, companyDomain, listingRecruiters } from './company.js';
 import { aiAvailable } from './interview-ai.js';
+import { estimateCost } from './openai-transport.js';
 import { aiTasks, runGroundedAi } from './grounded-ai.js';
 import { marketSignals, simulationStatus } from './impact.js';
 import { reviewPdf } from './resume-document.js';
@@ -351,12 +352,4 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     return res.json(updated);
   }));
   return router;
-}
-
-function estimateCost(input?: number, output?: number) {
-  const inRate = Number(process.env.OPENAI_INPUT_USD_PER_MILLION);
-  const outRate = Number(process.env.OPENAI_OUTPUT_USD_PER_MILLION);
-  if (input === undefined || output === undefined || !Number.isFinite(inRate) || !Number.isFinite(outRate)
-    || inRate < 0 || outRate < 0 || !process.env.OPENAI_INPUT_USD_PER_MILLION || !process.env.OPENAI_OUTPUT_USD_PER_MILLION) return null;
-  return (input * inRate + output * outRate) / 1_000_000;
 }

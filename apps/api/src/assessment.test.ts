@@ -43,3 +43,12 @@ describe('board adapters', () => {
       .resolves.toMatchObject([{ description: 'Remote engineer\nRequirements\nRequired skills: React' }]);
   });
 });
+
+it('scores comparable salary and experience independently and reports unknown currencies', () => {
+  const profile = { ...candidate, roles: 'Engineer', minCompensation: 'INR 50000/month', experienceYears: 3 };
+  const vacancy = { title: 'Frontend Engineer', company: 'Fixture', location: 'Remote',
+    description: 'Required skills: React and C++. Minimum CGPA: 7. Two years are typical. 2 years of work experience required. Salary INR 55,000–65,000/month.' };
+  expect(assess(profile, vacancy)).toMatchObject({ score: 100, compensation: { status: 'meets_minimum' } });
+  expect(assess({ ...profile, minCompensation: 'EUR 2000/month' }, vacancy)).toMatchObject({ score: 85, compensation: { status: 'unknown' } });
+  expect(assess({ ...profile, experienceYears: 1 }, vacancy)).toMatchObject({ score: 0, classification: 'ineligible' });
+});
