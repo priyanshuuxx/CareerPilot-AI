@@ -1,0 +1,64 @@
+import { z } from 'zod';
+
+export const boardInput = z.object({
+  provider: z.enum(['greenhouse', 'lever']),
+  board: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/),
+  company: z.string().trim().min(1).max(160),
+});
+
+const greenhouse = z.object({ jobs: z.array(z.object({
+  id: z.number(), title: z.string(), absolute_url: z.string(), content: z.string().nullish(),
+  location: z.object({ name: z.string() }).nullish(),
+})) });
+const lever = z.array(z.object({
+  id: z.string(), text: z.string(), hostedUrl: z.string(), descriptionPlain: z.string().optional(),
+  lists: z.array(z.object({ text: z.string(), content: z.string() })).optional(),
+  categories: z.object({ location: z.string().optional() }).optional(),
+}));
+
+function plainText(html: string) {
+  const entities: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+  return html.replace(/&(lt|gt|amp|quot|apos|nbsp|#39);/g, (_, key: string) => entities[key])
+    .replace(/<\/?(?:p|li|div|ul|h[1-6]|br)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '').replace(/\n{2,}/g, '\n').trim();
+}
+
+async function fetchBoard(url: string, fetcher: typeof fetch) {
+  const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+  if (!response.ok || !response.body) throw Error('The provider did not return a job list');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let json = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 5_000_000) throw Error('The provider response exceeded the import limit');
+      json += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(json + decoder.decode()) as unknown;
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetch) {
+  const { provider, board } = boardInput.parse(input);
+  const url = provider === 'greenhouse'
+    ? `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`
+    : `https://api.lever.co/v0/postings/${board}?mode=json&limit=25`;
+  const payload = await fetchBoard(url, fetcher);
+  if (provider === 'greenhouse') {
+    return greenhouse.parse(payload).jobs.slice(0, 25).map(job => ({
+      externalId: String(job.id), title: job.title, url: job.absolute_url,
+      location: job.location?.name ?? 'Unspecified', description: plainText(job.content ?? ''),
+    }));
+  }
+  return lever.parse(payload).slice(0, 25).map(job => ({
+    externalId: job.id, title: job.text, url: job.hostedUrl, location: job.categories?.location ?? 'Unspecified',
+    description: [job.descriptionPlain, ...((job.lists ?? []).map(list => `${list.text}\n${plainText(list.content)}`))].filter(Boolean).join('\n'),
+  }));
+}

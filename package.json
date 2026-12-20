@@ -1,0 +1,39 @@
+{
+  "name": "careerpilot-ai",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev -w @careerpilot/api\" \"npm:dev -w @careerpilot/web\"",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "eslint apps tests playwright.config.ts",
+    "db:generate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js generate --schema apps/api/prisma/schema.prisma",
+    "db:migrate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy --schema apps/api/prisma/schema.prisma",
+    "test:e2e": "playwright test",
+    "start": "node --env-file-if-exists=.env apps/api/dist/index.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "concurrently": "^9.1.0",
+    "eslint": "^9.39.5",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.74.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "overrides": {
+    "bullmq": {
+      "semver": "7.8.6"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.5"
+    }
+  }
+}

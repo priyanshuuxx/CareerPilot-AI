@@ -1,0 +1,531 @@
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import express, { type NextFunction, type Request, type Response, type RequestHandler } from 'express';
+import helmet from 'helmet';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { assess, skillPattern } from './assessment.js';
+import { aiAvailable, generateInterview } from './interview-ai.js';
+import { boardInput } from './sources.js';
+import { importBoard, startDiscovery } from './discovery.js';
+import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
+import {
+  accessToken, authorizeUrl, exchangeCode, gmailConfigured, loadToken, makeMime,
+  readThread, recipientSchema, revokeToken, sendMessage, storeToken, threadEvidence,
+} from './gmail.js';
+
+const profileSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().email().max(254),
+  graduationYear: z.number().int().min(1980).max(2100).optional(),
+  cgpa: z.number().min(0).max(10).optional(),
+  degree: z.string().trim().max(160).optional(),
+  specialization: z.string().trim().max(160).optional(),
+  class10: z.number().min(0).max(100).optional(),
+  class12: z.number().min(0).max(100).optional(),
+  availability: z.string().trim().max(100).optional(),
+  minCompensation: z.string().trim().max(100).optional(),
+  internships: z.string().trim().max(4000).optional(),
+  github: z.union([z.literal(''), z.string().max(500).url().refine(value => /^https:\/\//i.test(value))]).optional(),
+  linkedin: z.union([z.literal(''), z.string().max(500).url().refine(value => /^https:\/\//i.test(value))]).optional(),
+  workMode: z.enum(['', 'remote', 'hybrid', 'on_site']).optional(),
+  canRelocate: z.boolean().optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  locations: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+  exclusions: z.array(z.string().trim().min(1).max(160)).max(50).default([]),
+  projects: z.string().trim().max(4000).optional(),
+  experience: z.string().trim().max(4000).optional(),
+  roles: z.string().trim().max(500).optional(),
+});
+const credentials = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(12).max(128),
+});
+const jobSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  company: z.string().trim().min(1).max(160),
+  location: z.string().trim().max(160).default('Unspecified'),
+  description: z.string().trim().min(30).max(30000),
+  url: z.string().max(2000).url().refine(value => /^https?:\/\//i.test(value)).optional(),
+});
+const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/' };
+const sessionLife = 7 * 24 * 60 * 60 * 1000;
+const resumeMetadata = { id: true, filename: true, text: true, createdAt: true } as const;
+const demoEmail = (token: string) => `demo+${token.slice(0, 24)}@example.test`;
+const wrap = (handler: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler =>
+  (req, res, next) => { void handler(req, res, next).catch(next); };
+
+function tokenFrom(req: Request) {
+  return req.headers.cookie?.match(/(?:^|;\s*)careerpilot_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+}
+
+export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof startDiscovery>>) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const allowed = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
+      if (req.get('origin') && req.get('origin') !== allowed) return res.status(403).json({ error: 'Request origin is not allowed' });
+    }
+    return next();
+  });
+  app.use(express.json({ limit: '3mb' }));
+
+  const authAttempts = new Map<string, { count: number; until: number }>();
+  const limitAuth: RequestHandler = (req, res, next) => {
+    const now = Date.now();
+    for (const [key, window] of authAttempts) if (window.until <= now) authAttempts.delete(key);
+    const key = req.ip ?? 'unknown';
+    const window = authAttempts.get(key) ?? { count: 0, until: now + 60000 };
+    if (window.count >= 20) return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000))).status(429).json({ error: 'Try again in a minute' });
+    window.count++;
+    authAttempts.set(key, window);
+    next();
+  };
+
+  async function setSession(req: Request, res: Response, userId: string) {
+    const token = sessionToken();
+    const old = tokenFrom(req);
+    await db.$transaction([
+      db.session.deleteMany({ where: { OR: [{ expiresAt: { lte: new Date() } }, ...(old ? [{ tokenHash: digest(old) }] : [])] } }),
+      db.session.create({ data: { tokenHash: digest(token), userId, expiresAt: new Date(Date.now() + sessionLife) } }),
+    ]);
+    res.cookie('careerpilot_session', token, { ...cookie, maxAge: sessionLife });
+  }
+
+  app.get('/api/health', wrap(async (_req, res) => {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      res.json({ status: 'ok', database: 'connected' });
+    } catch {
+      res.status(503).json({ status: 'unavailable', database: 'unreachable' });
+    }
+  }));
+
+  app.post('/api/auth/register', limitAuth, wrap(async (req, res) => {
+    const input = credentials.extend({ name: profileSchema.shape.name }).parse(req.body);
+    const data = profileSchema.parse({ name: input.name, email: input.email });
+    const user = await db.user.create({ data: { email: input.email, passwordHash: await hashPassword(input.password), profile: { create: { data } } } });
+    await setSession(req, res, user.id);
+    res.status(201).json({ demo: false });
+  }));
+
+  app.post('/api/auth/login', limitAuth, wrap(async (req, res) => {
+    const input = credentials.parse(req.body);
+    const user = await db.user.findUnique({ where: { email: input.email } });
+    if (!await validPassword(input.password, user?.passwordHash) || !user || user.demo) return res.status(401).json({ error: 'Invalid credentials' });
+    await setSession(req, res, user.id);
+    return res.json({ demo: false });
+  }));
+
+  app.post('/api/auth/demo', limitAuth, wrap(async (req, res) => {
+    if (process.env.ALLOW_DEMO === 'false') return res.status(404).json({ error: 'Demo unavailable' });
+    const email = demoEmail(sessionToken());
+    const demoJobs = [
+      { title: 'Frontend Engineering Intern', company: 'Tern Systems', location: 'Remote', description: 'Required skills: TypeScript and React. Minimum CGPA: 7.5.' },
+      { title: 'Platform Engineering Intern', company: 'Mica Works', location: 'Hybrid', description: 'Required skills: Node.js and TypeScript. Minimum CGPA: 9.0.' },
+      { title: 'Junior Web Developer', company: 'Synthetic Careers', location: 'Remote', description: 'Required skills: React. A registration fee is required before application review.' },
+    ];
+    const user = await db.user.create({ data: {
+      demo: true, email, passwordHash: await hashPassword(sessionToken()),
+      profile: { create: { data: profileSchema.parse({ name: 'Demo Candidate', email, cgpa: 8.1, graduationYear: 2026, skills: ['TypeScript', 'React', 'Node.js'], locations: ['Remote'] }) } },
+      jobs: { create: demoJobs.map(job => ({ ...job, fingerprint: digest(job.title), source: 'synthetic_demo' })) },
+    } });
+    await setSession(req, res, user.id);
+    return res.status(201).json({ demo: true });
+  }));
+
+  app.use('/api', wrap(async (req, res, next) => {
+    const token = tokenFrom(req);
+    const session = token && await db.session.findUnique({ where: { tokenHash: digest(token) }, include: { user: { select: { id: true, demo: true } } } });
+    if (!session || session.expiresAt <= new Date()) return res.status(401).json({ error: 'Sign in to continue' });
+    res.locals.user = session.user;
+    return next();
+  }));
+  const owner = (res: Response): { id: string; demo: boolean } => res.locals.user;
+  const userProfile = async (id: string) => profileSchema.parse((await db.profile.findUniqueOrThrow({ where: { userId: id } })).data);
+  const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
+
+  app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable() }));
+  app.post('/api/auth/logout', wrap(async (req, res) => {
+    await db.session.deleteMany({ where: { tokenHash: digest(tokenFrom(req)!) } });
+    res.clearCookie('careerpilot_session', cookie).status(204).end();
+  }));
+  app.delete('/api/account', wrap(async (_req, res) => {
+    const { id } = owner(res);
+    const connection = await db.gmailConnection.findUnique({ where: { userId: id } });
+    if (connection && gmailConfigured()) {
+      try { await revokeToken(loadToken(connection.encryptedToken, id)); } catch { /* Local removal still deletes the token. */ }
+    }
+    await db.user.delete({ where: { id } });
+    res.clearCookie('careerpilot_session', cookie).status(204).end();
+  }));
+  app.get('/api/account/export', wrap(async (_req, res) => {
+    const data = await db.user.findUniqueOrThrow({ where: { id: owner(res).id }, select: {
+      email: true, demo: true, createdAt: true, profile: true,
+      schedules: { include: { runs: true } },
+      jobs: { include: { application: { include: { events: true } } } },
+      resumes: { select: resumeMetadata },
+    } });
+    res.json(data);
+  }));
+
+  const gmailReturn = () => new URL('/', process.env.WEB_ORIGIN ?? 'http://localhost:5173');
+  app.get('/api/gmail', wrap(async (_req, res) => {
+    const account = owner(res);
+    const connection = await db.gmailConnection.findUnique({ where: { userId: account.id }, select: { mailbox: true } });
+    res.json({ available: !account.demo && gmailConfigured(), mailbox: connection?.mailbox });
+  }));
+  app.post('/api/gmail/connect', limitAuth, wrap(async (_req, res) => {
+    const { id, demo } = owner(res);
+    if (demo || !gmailConfigured()) return res.status(503).json({ error: 'Gmail is unavailable in this workspace' });
+    if (await db.gmailConnection.findUnique({ where: { userId: id } })) return res.status(409).json({ error: 'Disconnect the existing Gmail account first' });
+    const state = sessionToken();
+    const verifier = sessionToken();
+    const data = { stateHash: digest(state), verifier, expiresAt: new Date(Date.now() + 10 * 60_000) };
+    await db.gmailState.upsert({ where: { userId: id }, create: { ...data, userId: id }, update: data });
+    return res.json({ url: authorizeUrl(state, verifier) });
+  }));
+  app.get('/api/gmail/callback', wrap(async (req, res) => {
+    const { id, demo } = owner(res);
+    const query = z.object({ state: z.string().regex(/^[a-f0-9]{64}$/), code: z.string().max(2048) }).safeParse(req.query);
+    const target = gmailReturn();
+    target.searchParams.set('gmail', 'failed');
+    if (demo || !gmailConfigured() || !query.success) return res.redirect(303, target.toString());
+    const saved = await db.gmailState.findUnique({ where: { userId: id } });
+    if (!saved || saved.stateHash !== digest(query.data.state) || saved.expiresAt <= new Date()) return res.redirect(303, target.toString());
+    const claimed = await db.gmailState.deleteMany({ where: { userId: id, stateHash: saved.stateHash } });
+    if (claimed.count !== 1) return res.redirect(303, target.toString());
+    try {
+      const connection = await exchangeCode(query.data.code, saved.verifier);
+      const data = { encryptedToken: storeToken(connection.refreshToken, id), mailbox: connection.mailbox };
+      await db.gmailConnection.upsert({ where: { userId: id }, create: { ...data, userId: id }, update: data });
+      target.searchParams.set('gmail', 'connected');
+    } catch {
+      console.warn(JSON.stringify({ event: 'gmail_connection_failed' }));
+    }
+    return res.redirect(303, target.toString());
+  }));
+  app.delete('/api/gmail', wrap(async (_req, res) => {
+    const { id } = owner(res);
+    const connection = await db.gmailConnection.findUniqueOrThrow({ where: { userId: id } });
+    const revoked = await revokeToken(loadToken(connection.encryptedToken, id)).catch(() => false);
+    await db.gmailConnection.deleteMany({ where: { userId: id, encryptedToken: connection.encryptedToken } });
+    res.json({ revoked });
+  }));
+  app.post('/api/applications/:id/gmail', limitAuth, wrap(async (req, res) => {
+    const { id, demo } = owner(res);
+    if (demo || !gmailConfigured()) return res.status(503).json({ error: 'Live Gmail sending is unavailable' });
+    const { recipient, resumeId } = z.object({ recipient: recipientSchema, resumeId: z.string().uuid().optional() }).parse(req.body);
+    const [draft, connection, resume, candidate] = await Promise.all([
+      db.application.findFirstOrThrow({ where: { id: String(req.params.id), job: { userId: id } }, include: { job: true } }),
+      db.gmailConnection.findUniqueOrThrow({ where: { userId: id } }),
+      resumeId ? db.resume.findFirstOrThrow({ where: { id: resumeId, userId: id } }) : Promise.resolve(undefined),
+      userProfile(id),
+    ]);
+    if (draft.status !== 'approved') return res.status(409).json({ error: 'Only an approved draft can be sent' });
+    const report = assess(candidate, draft.job);
+    if (report.risk.blocked || report.classification === 'ineligible') return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
+    const raw = makeMime({ recipient, subject: draft.subject, body: draft.body, messageId: draft.id, resume });
+    const token = await accessToken(loadToken(connection.encryptedToken, id)).catch(() => null);
+    if (!token) return res.status(502).json({ error: 'Reconnect Gmail. The draft remains approved.' });
+    const midnight = new Date();
+    midnight.setUTCHours(0, 0, 0, 0);
+    const maxDaily = z.coerce.number().int().min(1).max(50).parse(process.env.GMAIL_DAILY_LIMIT ?? 5);
+    const claim = await db.$transaction(async tx => {
+      const attempts = await tx.application.count({ where: { job: { userId: id }, sentAt: { gte: midnight } } });
+      if (attempts >= maxDaily) return false;
+      await tx.application.update({
+        where: { id: draft.id, status: 'approved' },
+        data: { status: 'sending', recipient, sentAt: new Date(), gmailMailbox: connection.mailbox,
+          attachmentName: resume?.filename, events: { create: { status: 'sending' } } },
+      });
+      return true;
+    }, { isolationLevel: 'Serializable' });
+    if (!claim) return res.status(429).json({ error: 'Daily Gmail limit reached' });
+    try {
+      const accepted = await sendMessage(token, raw);
+      await db.application.update({ where: { id: draft.id, status: 'sending' }, data: { gmailMessageId: accepted.id, gmailThreadId: accepted.threadId } });
+      const evidence = threadEvidence(await readThread(token, accepted.threadId), accepted.id, recipient);
+      if (!evidence.delivered) throw Error('Sent message is not visible in Gmail');
+      const result = await db.application.update({
+        where: { id: draft.id, status: 'sending' },
+        data: { status: 'applied', events: { create: { status: 'applied' } } },
+      });
+      return res.json(result);
+    } catch {
+      await db.application.update({
+        where: { id: draft.id, status: 'sending' },
+        data: { status: 'delivery_uncertain', events: { create: { status: 'delivery_uncertain' } } },
+      });
+      return res.status(502).json({ error: 'Gmail delivery could not be verified. Check Sent mail before taking further action.' });
+    }
+  }));
+  app.post('/api/applications/:id/gmail/sync', limitAuth, wrap(async (req, res) => {
+    const { id, demo } = owner(res);
+    if (demo || !gmailConfigured()) return res.status(503).json({ error: 'Live Gmail is unavailable' });
+    const [item, connection] = await Promise.all([
+      db.application.findFirstOrThrow({ where: { id: String(req.params.id), job: { userId: id } } }),
+      db.gmailConnection.findUniqueOrThrow({ where: { userId: id } }),
+    ]);
+    if (!item.gmailThreadId || !item.gmailMessageId || !item.recipient || item.gmailMailbox !== connection.mailbox) {
+      return res.status(409).json({ error: 'The application has no verifiable thread for the connected Gmail account' });
+    }
+    if (item.status === 'sending' && item.sentAt && Date.now() - item.sentAt.getTime() < 60000) {
+      return res.status(409).json({ error: 'A send attempt is still in progress' });
+    }
+    let evidence: ReturnType<typeof threadEvidence>;
+    try {
+      const token = await accessToken(loadToken(connection.encryptedToken, id));
+      evidence = threadEvidence(await readThread(token, item.gmailThreadId), item.gmailMessageId, item.recipient);
+    } catch {
+      return res.status(502).json({ error: 'Unable to sync this Gmail thread' });
+    }
+    if (!evidence.delivered) return res.status(409).json({ error: 'The sent message is currently unverified' });
+    const next = evidence.replyId ? 'recruiter_replied' : 'applied';
+    if (item.status === 'recruiter_replied' || item.status === next) return res.json({ status: item.status });
+    const updated = await db.application.update({
+      where: { id: item.id, status: item.status },
+      data: { status: next, gmailReplyId: evidence.replyId, events: { create: { status: next } } },
+    });
+    return res.json(updated);
+  }));
+  app.get('/api/profile', wrap(async (_req, res) => res.json(await userProfile(owner(res).id))));
+  app.put('/api/profile', wrap(async (req, res) => {
+    const data = profileSchema.parse(req.body);
+    await db.profile.update({ where: { userId: owner(res).id }, data: { data } });
+    res.json(data);
+  }));
+
+  app.get('/api/resumes', wrap(async (_req, res) => res.json(await db.resume.findMany({
+    where: { userId: owner(res).id }, select: resumeMetadata, orderBy: { createdAt: 'desc' },
+  }))));
+  app.post('/api/resumes', wrap(async (req, res) => {
+    const { filename, base64 } = z.object({
+      filename: z.string().min(5).max(150).regex(/^[^/\\\x00-\x1f]+\.pdf$/i),
+      base64: z.string().max(2_800_000).regex(/^[a-z0-9+/]+={0,2}$/i),
+    }).parse(req.body);
+    const pdf = Buffer.from(base64, 'base64');
+    if (pdf.length > 2_000_000 || !pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) return res.status(400).json({ error: 'Upload a valid PDF smaller than 2 MB' });
+    let text: string;
+    try {
+      text = await new Promise<string>((resolveText, reject) => {
+        const child = execFile('pdftotext', ['-f', '1', '-l', '10', '-layout', '-', '-'], { timeout: 5000, maxBuffer: 512000 }, (error, stdout) => {
+          if (error) reject(error);
+          else resolveText(stdout.trim().slice(0, 50000));
+        });
+        child.stdin?.on('error', () => {});
+        child.stdin?.end(pdf);
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.status(503).json({ error: 'PDF extraction requires Poppler pdftotext' });
+      return res.status(422).json({ error: 'This PDF could not be read' });
+    }
+    if (!text) return res.status(422).json({ error: 'No selectable text was found in the first ten pages' });
+    const resume = await db.resume.create({ data: { userId: owner(res).id, filename, pdf: new Uint8Array(pdf), text }, select: resumeMetadata });
+    return res.status(201).json(resume);
+  }));
+  app.get('/api/resumes/:id/pdf', wrap(async (req, res) => {
+    const resume = await db.resume.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    res.attachment(resume.filename).type('application/pdf').send(Buffer.from(resume.pdf));
+  }));
+  app.post('/api/resumes/:id/compare', wrap(async (req, res) => {
+    const { jobId } = z.object({ jobId: z.string().uuid() }).parse(req.body);
+    const [resume, job] = await Promise.all([
+      db.resume.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } }),
+      userJob(res, jobId),
+    ]);
+    const clauses = job.description.match(/(?:^|[.\n])\s*(?:required skills|preferred skills|must know)[ :]+[^.\n]+/gi) ?? [];
+    const terms = [...new Set(clauses.flatMap(clause => clause.trim().replace(/^[.\s]*(?:required skills|preferred skills|must know)[ :]+/i, '')
+      .split(/[,;]|\s+(?:and|or)\s+/i).map(term => term.trim()).filter(term => term.length >= 2 && term.length <= 60)))].slice(0, 25);
+    res.json({ matches: terms.map(term => {
+      const line = resume.text.split('\n').find(text => skillPattern(term).test(text));
+      return { term, evidence: line?.trim().slice(0, 200) };
+    }) });
+  }));
+  app.delete('/api/resumes/:id', wrap(async (req, res) => {
+    await db.resume.delete({ where: { id: String(req.params.id), userId: owner(res).id } });
+    res.status(204).end();
+  }));
+
+  app.get('/api/jobs', wrap(async (_req, res) => res.json(await db.job.findMany({ where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' } }))));
+  app.post('/api/jobs', wrap(async (req, res) => {
+    const data = jobSchema.parse(req.body);
+    const fingerprint = digest(JSON.stringify([data.title, data.company, data.location, data.description].map(value => value.toLowerCase().replace(/\s+/g, ' '))));
+    const job = await db.job.create({ data: { ...data, fingerprint, source: 'manual', userId: owner(res).id } });
+    res.status(201).json(job);
+  }));
+  app.post('/api/jobs/board', limitAuth, wrap(async (req, res) => {
+    const input = boardInput.parse(req.body);
+    try {
+      return res.status(201).json(await importBoard(db, input, owner(res).id));
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'board_import_failed', provider: input.provider,
+        type: error instanceof Error ? error.name : 'UnknownError',
+        code: error instanceof Error ? (error.cause as NodeJS.ErrnoException | undefined)?.code : undefined }));
+      return res.status(502).json({ error: 'Job board unavailable or returned unsupported data' });
+    }
+  }));
+  app.get('/api/automation', wrap(async (_req, res) => res.json(await db.discoverySchedule.findMany({
+    where: { userId: owner(res).id }, include: { runs: { take: 10, orderBy: { createdAt: 'desc' } } },
+  }))));
+  app.post('/api/automation', limitAuth, wrap(async (req, res) => {
+    if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
+    const data = boardInput.extend({ hours: z.number().int().min(1).max(168) }).parse(req.body);
+    const schedule = await db.discoverySchedule.create({ data: { ...data, userId: owner(res).id, nextRun: new Date(Date.now() + data.hours * 3_600_000) } });
+    return res.status(201).json(schedule);
+  }));
+  app.patch('/api/automation/:id', wrap(async (req, res) => {
+    const { enabled, hours } = z.object({ enabled: z.boolean(), hours: z.number().int().min(1).max(168) }).parse(req.body);
+    const entry = await db.discoverySchedule.update({
+      where: { id: String(req.params.id), userId: owner(res).id },
+      data: { enabled, hours, nextRun: new Date(Date.now() + hours * 3_600_000) },
+    });
+    res.json(entry);
+  }));
+  app.post('/api/automation/:id/run', limitAuth, wrap(async (req, res) => {
+    if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
+    const { id } = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    await discovery.queue.add('import', { scheduleId: id }, {
+      jobId: `${id}-manual-${Math.floor(Date.now() / 60_000)}`, attempts: 3,
+      backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100,
+    });
+    return res.status(202).json({ queued: true });
+  }));
+  app.delete('/api/automation/:id', wrap(async (req, res) => {
+    await db.discoverySchedule.delete({ where: { id: String(req.params.id), userId: owner(res).id } });
+    res.status(204).end();
+  }));
+  app.patch('/api/jobs/:id/saved', wrap(async (req, res) => {
+    const input = z.object({ saved: z.boolean() }).parse(req.body);
+    const item = await db.job.update({ where: { id: String(req.params.id), userId: owner(res).id }, data: input });
+    res.json(item);
+  }));
+  app.get('/api/intelligence', wrap(async (_req, res) => {
+    const { id } = owner(res);
+    const [candidate, jobs] = await Promise.all([
+      userProfile(id),
+      db.job.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 100 }),
+    ]);
+    const opportunities = jobs.map(job => {
+      const report = assess(candidate, job);
+      return {
+        id: job.id, title: job.title, company: job.company, score: report.score,
+        classification: report.classification, blocked: report.risk.blocked,
+        keywords: report.skills, risk: report.risk, createdAt: job.createdAt,
+      };
+    }).sort((left, right) => Number(left.blocked) - Number(right.blocked)
+      || Number(left.classification === 'ineligible') - Number(right.classification === 'ineligible')
+      || right.score - left.score || right.createdAt.getTime() - left.createdAt.getTime());
+    res.json({ skills: candidate.skills, opportunities });
+  }));
+  app.post('/api/jobs/:id/analyze', wrap(async (req, res) => {
+    const [job, candidate] = await Promise.all([userJob(res, String(req.params.id)), userProfile(owner(res).id)]);
+    res.json(assess(candidate, job));
+  }));
+
+  app.get('/api/jobs/:id/interview', wrap(async (req, res) => {
+    const [job, candidate] = await Promise.all([userJob(res, String(req.params.id)), userProfile(owner(res).id)]);
+    const report = assess(candidate, job);
+    res.json({
+      questions: [
+        { question: `Why are you interested in the ${job.title} position at ${job.company}?`, guidance: 'Pick one responsibility from the listing and connect it to a specific piece of work you can discuss.' },
+        ...report.skills.slice(0, 5).map(({ skill, evidence }) => ({
+          question: `Describe a situation where you used ${skill}. What trade-offs did you consider?`,
+          guidance: 'Describe your own contribution and what you would change. Use a class exercise if you lack professional experience.',
+          evidence,
+        })),
+        { question: 'Tell me about feedback that changed how you approached a project.', guidance: 'Describe the situation, the change you made, and what you observed afterward.' },
+      ],
+    });
+  }));
+  app.post('/api/jobs/:id/interview/ai', limitAuth, wrap(async (req, res) => {
+    if (owner(res).demo || !aiAvailable()) return res.status(503).json({ error: 'AI practice is unavailable in this workspace' });
+    const job = await userJob(res, String(req.params.id));
+    const evidence = job.description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim().slice(0, 350))
+      .filter(line => line.length >= 5).slice(0, 12);
+    try {
+      return res.json({ questions: await generateInterview(job, evidence) });
+    } catch {
+      return res.status(502).json({ error: 'AI practice could not be generated. Local interview practice is available.' });
+    }
+  }));
+  app.get('/api/applications', wrap(async (_req, res) => res.json(await db.application.findMany({
+    where: { job: { userId: owner(res).id } }, orderBy: { createdAt: 'desc' }, include: { job: true, events: { orderBy: { createdAt: 'asc' } } },
+  }))));
+  app.post('/api/applications', wrap(async (req, res) => {
+    const { jobId } = z.object({ jobId: z.string().uuid() }).parse(req.body);
+    const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(owner(res).id)]);
+    const report = assess(candidate, job);
+    if (report.risk.blocked || report.classification === 'ineligible') return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
+    const skills = report.skills.map(item => item.skill).join(', ');
+    const body = `Hello ${job.company} hiring team,\n\nI would like to apply for the ${job.title} position.${skills ? ` My skills include ${skills}.` : ''}\n\nThank you for considering my application.\n\n${candidate.name}`;
+    const item = await db.application.create({ data: { jobId, subject: `Application for ${job.title}`, body, events: { create: { status: 'awaiting_approval' } } } });
+    return res.status(201).json(item);
+  }));
+  app.patch('/api/applications/:id/draft', wrap(async (req, res) => {
+    const { subject, body } = z.object({
+      subject: z.string().trim().min(1).max(250).regex(/^[^\r\n]+$/),
+      body: z.string().trim().min(1).max(12000),
+    }).parse(req.body);
+    const result = await db.application.updateMany({
+      where: { id: String(req.params.id), job: { userId: owner(res).id }, status: 'awaiting_approval' },
+      data: { subject, body },
+    });
+    if (!result.count) return res.status(404).json({ error: 'Editable draft not found' });
+    return res.status(204).end();
+  }));
+  app.post('/api/applications/:id/transition', wrap(async (req, res) => {
+    const { action } = z.object({ action: z.enum(['approve', 'simulate', 'simulate_reply', 'withdraw']) }).parse(req.body);
+    const account = owner(res);
+    if ((action === 'simulate' || action === 'simulate_reply') && !account.demo) return res.status(403).json({ error: 'Simulation requires a demo workspace' });
+    const item = await db.application.findFirstOrThrow({ where: { id: String(req.params.id), job: { userId: account.id } }, include: { job: true } });
+    const status = { approve: 'approved', simulate: 'simulated', simulate_reply: 'simulated_reply', withdraw: 'withdrawn' }[action] as 'approved' | 'simulated' | 'simulated_reply' | 'withdrawn';
+    const allowed = { approve: ['awaiting_approval'], simulate: ['approved'], simulate_reply: ['simulated'], withdraw: ['awaiting_approval', 'approved'] }[action];
+    if (!allowed.includes(item.status)) return res.status(409).json({ error: 'This action is unavailable from the current status' });
+    if (action === 'approve' || action === 'simulate') {
+      const report = assess(await userProfile(account.id), item.job);
+      if (report.risk.blocked || report.classification === 'ineligible') return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
+    }
+    const result = await db.application.update({
+      where: { id: item.id, status: item.status },
+      data: { status, events: { create: { status } } },
+    });
+    return res.json(result);
+  }));
+
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Route not found' }));
+  if (process.env.SERVE_WEB === 'true') {
+    const web = resolve('apps/web/dist');
+    app.use(express.static(web));
+    app.get('*', (_req, res) => res.sendFile(resolve(web, 'index.html')));
+  }
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join(', ') });
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found or changed' });
+      if (error.code === 'P2034') return res.status(409).json({ error: 'The operation conflicted with another request' });
+      if (error.code === 'P2002') return res.status(409).json({ error: 'This record already exists' });
+    }
+    const status = (error as { status?: number })?.status;
+    if (status === 400 || status === 413) return res.status(status).json({ error: status === 413 ? 'Request too large' : 'Invalid JSON' });
+    console.error(JSON.stringify({ event: 'request_failed', type: error instanceof Error ? error.name : 'UnknownError' }));
+    return res.status(500).json({ error: 'Request could not be completed' });
+  });
+  return app;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const db = new PrismaClient();
+  const port = Number(process.env.PORT ?? 4000);
+  const discovery = process.env.REDIS_URL
+    ? await startDiscovery(db, process.env.REDIS_URL).catch(() => { console.warn(JSON.stringify({ event: 'discovery_disabled' })); })
+    : undefined;
+  const server = createServer(makeApp(db, discovery || undefined));
+  server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.info(JSON.stringify({ event: 'api_listening', port })));
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close(() => { void (async () => { await discovery?.close(); await db.$disconnect(); })(); }));
+}

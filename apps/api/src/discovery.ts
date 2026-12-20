@@ -1,0 +1,106 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { Queue, Worker, type ConnectionOptions } from 'bullmq';
+import { digest } from './auth.js';
+import { getBoard } from './sources.js';
+
+type Run = { scheduleId: string; due?: string };
+type Work = Run | Record<string, never>;
+const retry = { attempts: 3, backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100 };
+const clockIntervalMs = 60_000;
+
+export async function importBoard(
+  db: Pick<Prisma.TransactionClient, 'job'>,
+  input: { provider: 'greenhouse' | 'lever'; board: string; company: string },
+  userId: string,
+  fetchJobs = getBoard,
+) {
+  const candidates = await fetchJobs(input);
+  const records = candidates.flatMap(({ externalId, title, location, description, url }) => {
+    if (title.trim().length < 2 || description.trim().length < 30 || !/^https?:\/\//i.test(url) || URL.canParse(url) === false) return [];
+    return [{ title: title.trim().slice(0, 160), location: location.trim().slice(0, 160),
+      description: description.trim().slice(0, 30000), url: url.length <= 2000 ? url : undefined,
+      company: input.company, userId, source: input.provider, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
+  });
+  const result = await db.job.createMany({ data: records, skipDuplicates: true });
+  return { imported: result.count, duplicates: records.length - result.count, skipped: candidates.length - records.length };
+}
+
+export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJobs = getBoard, queueName = 'careerpilot-discovery') {
+  const connection: ConnectionOptions = { url: redisUrl, connectTimeout: 3000, maxRetriesPerRequest: null };
+  const queue = new Queue<Work, void, string>(queueName, { connection });
+  const worker = new Worker<Work, void, string>(queueName, async job => {
+    if (job.name === 'tick') {
+      const schedules = await db.discoverySchedule.findMany({
+        where: { enabled: true, nextRun: { lte: new Date() } }, take: 50, orderBy: { nextRun: 'asc' },
+      });
+      await queue.addBulk(schedules.map(schedule => ({
+        name: 'import', data: { scheduleId: schedule.id, due: schedule.nextRun.toISOString() },
+        opts: { ...retry, jobId: `${schedule.id}-${schedule.nextRun.getTime()}`, removeOnFail: true },
+      })));
+      return;
+    }
+
+    if (!('scheduleId' in job.data) || !job.id) return;
+    const run = job.data as Run;
+    const id = job.id;
+    const schedule = await db.discoverySchedule.findUnique({ where: { id: run.scheduleId } });
+    if (!schedule) return;
+    if (run.due && (!schedule.enabled || schedule.nextRun.toISOString() !== run.due)) return;
+    const existing = await db.discoveryRun.findUnique({ where: { id } });
+    if (existing?.status === 'completed') return;
+    await db.discoveryRun.upsert({
+      where: { id }, create: { id, status: 'running', scheduleId: schedule.id },
+      update: { status: 'running' },
+    });
+    try {
+      // Fetch before starting the database transaction so the remote request holds no locks.
+      const provider = schedule.provider === 'greenhouse' ? 'greenhouse' : 'lever';
+      const candidates = await fetchJobs({ ...schedule, provider });
+      await db.$transaction(async tx => {
+        if (run.due) {
+          const updated = await tx.discoverySchedule.updateMany({
+            where: { id: schedule.id, enabled: true, nextRun: new Date(run.due) },
+            data: { nextRun: new Date(Date.now() + schedule.hours * 3_600_000) },
+          });
+          if (!updated.count) {
+            await tx.discoveryRun.update({ where: { id }, data: { status: 'cancelled' } });
+            return;
+          }
+        }
+        const result = await importBoard(tx, { ...schedule, provider }, schedule.userId, async () => candidates);
+        await tx.discoveryRun.update({ where: { id }, data: { status: 'completed', imported: result.imported } });
+      });
+    } catch (error) {
+      const terminal = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      await db.$transaction(async tx => {
+        await tx.discoveryRun.updateMany({ where: { id }, data: { status: terminal ? 'failed' : 'retrying' } });
+        if (terminal && run.due) {
+          await tx.discoverySchedule.updateMany({
+            where: { id: schedule.id, nextRun: new Date(run.due), enabled: true },
+            data: { nextRun: new Date(Date.now() + schedule.hours * 3_600_000) },
+          });
+        }
+      });
+      throw error;
+    }
+  }, { connection, concurrency: 2 });
+  const logQueueError = (error: Error) => console.error(JSON.stringify({ event: 'discovery_queue_error', type: error.name }));
+  queue.on('error', logQueueError);
+  worker.on('error', logQueueError);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      queue.upsertJobScheduler('discovery-clock', { every: clockIntervalMs }, {
+        name: 'tick', data: {}, opts: { removeOnComplete: true, removeOnFail: 20 },
+      }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Redis startup timeout')), 5000); }),
+    ]);
+  } catch (error) {
+    await worker.disconnect();
+    await queue.disconnect();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  return { queue, worker, close: async () => { await worker.close(); await queue.close(); } };
+}

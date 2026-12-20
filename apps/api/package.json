@@ -1,0 +1,30 @@
+{
+  "name": "@careerpilot/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import tsx --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --exclude \"**/dist/**\""
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "bullmq": "^5.81.6",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.5",
+    "@types/supertest": "7.2.1",
+    "prisma": "6.19.3",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "vitest": "5.1.2"
+  }
+}

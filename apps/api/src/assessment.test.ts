@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { assess } from './assessment.js';
+import { getBoard } from './sources.js';
+
+const candidate = { name: 'Demo', email: 'candidate@example.test', cgpa: 8.1, skills: ['React', 'C++'], locations: ['Remote'], exclusions: [] };
+const job = { company: 'Mica', location: 'Remote', description: 'Required skills: React and C++. Minimum CGPA: 9.' };
+
+describe('eligibility and risk', () => {
+  it('overrides positive evidence when a mandatory minimum is missed', () => {
+    const result = assess(candidate, job);
+    expect(result).toMatchObject({ score: 0, classification: 'ineligible' });
+    expect(result.skills.map(item => item.skill)).toEqual(['React', 'C++']);
+    expect(result.checks).toContainEqual(expect.objectContaining({ evidence: 'Minimum CGPA: 9.', result: 'fail' }));
+  });
+
+  it('does not count missing academic evidence or keyword substrings', () => {
+    const result = assess({ ...candidate, cgpa: undefined }, { ...job, description: 'Required skills: Reactivity. Minimum CGPA: 9.' });
+    expect(result).toMatchObject({ score: 10, classification: 'insufficient_information', skills: [], checks: [{ result: 'unknown' }] });
+  });
+
+  it('blocks a fee and preserves evidence while recognizing a no-fee clause', () => {
+    expect(assess(candidate, { ...job, description: 'A registration fee is required.' }).risk).toMatchObject({ level: 'high_risk', blocked: true });
+    expect(assess(candidate, { ...job, description: 'There is no registration fee.' }).risk).toMatchObject({ level: 'unverified', blocked: false });
+  });
+});
+
+describe('board adapters', () => {
+  it('loads Greenhouse only from its fixed host and normalizes listing text', async () => {
+    const fetcher: typeof fetch = async (input, options) => {
+      expect(input).toBe('https://boards-api.greenhouse.io/v1/boards/test/jobs?content=true');
+      expect(options?.redirect).toBe('error');
+      return Response.json({ jobs: [{ id: 4, title: 'Engineer', content: '&lt;p&gt;Required skills: React&lt;/p&gt;', absolute_url: 'https://example.test/jobs/4' }] });
+    };
+    await expect(getBoard({ provider: 'greenhouse', board: 'test', company: 'Test' }, fetcher))
+      .resolves.toMatchObject([{ externalId: '4', description: 'Required skills: React' }]);
+    await expect(getBoard({ provider: 'greenhouse', board: '..', company: 'Test' }, fetcher)).rejects.toThrow();
+  });
+
+  it('reports a failed source response and normalizes a Lever posting', async () => {
+    const input = { provider: 'lever', board: 'test', company: 'Test' } as const;
+    await expect(getBoard(input, async () => new Response('', { status: 429 }))).rejects.toThrow();
+    await expect(getBoard(input, async () => Response.json([{ id: 'test-1', text: 'Engineer', hostedUrl: 'https://example.test', descriptionPlain: 'Remote engineer', lists: [{ text: 'Requirements', content: '<li>Required skills: React</li>' }] }])))
+      .resolves.toMatchObject([{ description: 'Remote engineer\nRequirements\nRequired skills: React' }]);
+  });
+});

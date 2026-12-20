@@ -1,0 +1,27 @@
+# Competition demo
+
+1. Open the app and select **Explore a synthetic demo**. Each session starts a private synthetic workspace with three seeded jobs.
+2. Open **Profile** and review the synthetic candidate’s education, experience, and preferences.
+3. Open **Resumes** and upload a synthetic, text-based PDF. Expand the version to review extracted text or compare listing keywords.
+4. Analyze **Frontend Engineering Intern** to see matched qualifications. Analyze **Platform Engineering Intern** for a failed CGPA threshold. Analyze **Junior Web Developer** for a fee warning that blocks draft preparation.
+5. Prepare a draft for the first role, review its text, edit if needed, and approve it. Use **Simulate submission**, then **Simulate recruiter reply**. Expand the application history.
+6. Open **Practice interview** on the job. Questions use job and profile evidence. If OpenAI is enabled in a regular workspace, its separate action requests explicit permission to send listing excerpts.
+7. Return to **Overview** to see metrics computed from your records. **Applications** can export a CSV. Delete the demo workspace from **Profile** after the walkthrough.
+
+## Presentation outline
+
+- Show how evidence, uncertainty, and candidate control change the workflow.
+- Demonstrate an eligible-looking match, a mandatory conflict, and a fee warning.
+- Explain why approval, simulation, Gmail verification, and recruiter replies have distinct statuses.
+- Show the execution history if using Redis. Use a permitted Greenhouse or Lever board. This calls a public read-only API.
+- Walk through the migrations, tests, and genuine Codex evidence. Identify any unresolved acceptance criteria.
+
+## Submission checklist
+
+- [x] Runnable local workflow with synthetic jobs
+- [x] Documented data isolation and approval controls
+- [x] Development notes and actual verification commands
+- [ ] Confirm official submission instructions and deadlines from the organizer
+- [ ] Verify live Gmail and OpenAI in authorized test accounts
+- [ ] Validate production Docker and staging deployment
+- [ ] Record an end-to-end competition demo and submit through the official channel

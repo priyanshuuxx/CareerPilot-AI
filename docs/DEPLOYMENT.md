@@ -1,0 +1,42 @@
+# Deployment
+
+Use Node.js 24, PostgreSQL 16, and Poppler. Redis is required for scheduled discovery. The local Compose services publish both database ports only on loopback. The image uses Node.js 24 on Debian, includes Poppler, and runs as the `node` user.
+
+## Database and service configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string used by Prisma and the API |
+| `REDIS_URL` | Redis connection string for BullMQ. Omit to disable scheduling |
+| `NODE_ENV` | Set to `production` to require HTTPS session cookies |
+| `HOST`, `PORT` | API listener. Use `0.0.0.0` inside the container |
+| `WEB_ORIGIN` | Exact browser origin, including port if applicable |
+| `SERVE_WEB` | Set to `true` to serve the built frontend and API on the same origin |
+| `ALLOW_DEMO` | Set to `false` to disable creating synthetic workspaces |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional OpenAI Responses API credentials and model |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Optional Google OAuth web-client credentials |
+| `GMAIL_REDIRECT_URI` | Registered URL ending in `/api/gmail/callback`, through the browser origin |
+| `GMAIL_TOKEN_KEY` | Secret containing 64 hexadecimal characters. Generate with `openssl rand -hex 32` |
+| `GMAIL_DAILY_LIMIT` | Maximum live send attempts per account per UTC day. Default 5, range 1–50 |
+
+Use a development database for local tests. Create a separate production database with private connectivity and injection of secrets through the hosting service. Preserve the encryption key across restarts. Reconnecting accounts is required after replacing the key.
+
+## Build and release
+
+```sh
+docker build -t careerpilot:local .
+docker run --rm --env-file /path/to/deployment.env careerpilot:local npm run db:migrate
+docker run --rm --env-file /path/to/deployment.env -p 127.0.0.1:4000:4000 careerpilot:local
+```
+
+Both database and Redis URLs must be reachable from the container. Put a TLS reverse proxy in front of the API and use the exact public URL for `WEB_ORIGIN`. Check `/api/health` for database readiness. Back up PostgreSQL before applying migrations. Use `pg_dump --format=custom --file=careerpilot.dump` with a protected connection configuration, then verify restore with `pg_restore --exit-on-error --dbname=careerpilot_restore careerpilot.dump` against a separate empty database. Manage backup access and retention as you would production candidate data.
+
+## Gmail setup
+
+Create a Google OAuth **Web application** client, enable the Gmail API, and configure consent, test users, and the exact redirect URI. The implementation uses `gmail.send` for approved sending and `gmail.metadata` for Sent and reply checks. Google may require app verification and a security assessment before public use with restricted scopes. [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Google web server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+Open **Integrations** and connect Gmail. Test using a controlled recipient only after getting authorization for the send. Confirm that an application appears in Sent and use **Check Gmail thread** to check replies. If Gmail cannot confirm a send, check Sent manually. CareerPilot suppresses retries of uncertain sends.
+
+## Release gate
+
+CI config includes lint, typecheck, database and Redis tests, production build, and Chromium. The Docker daemon was unavailable locally. Validate the image, backup restore, OAuth consent and scopes, and TLS behavior in the deployment environment before processing real candidate data.

@@ -1,0 +1,25 @@
+# Codex evidence pack
+
+## Initial foundation
+
+- Request source: user-provided master development prompt, supplied in this session.
+- Workspace inspection: repository was empty, on branch `main`, with no commits and no `AGENTS.md` found.
+- Files created: initial documentation, environment example, and Docker Compose services.
+- Commands executed: workspace listing and Git status/log inspection.
+- Tests: none yet. No application code exists at this stage.
+- Human decisions: none recorded beyond the scope in the supplied request.
+
+Update this file with actual commands, outcomes, and decisions. Do not infer model names or fabricate historical evidence.
+
+## Competition brief implementation
+
+- Request source was the pasted **CareerPilot AI — Competition-Grade Development Master Prompt**. One exact instruction was “Inspect the existing repository and immediately resolve the npm installation failure.” The original prompt and subsequent commands are retained in the Codex session.
+- The model reported by the runtime for this turn was `gpt-6.2-sol`. Prior build-stage model identities were unavailable in the previous evidence.
+- Environment diagnosis used `git status`, `npm ping`, `npm cache ls`, npm debug logs, `pg_isready`, and `docker compose ps`. The sandbox DNS failure returned `ENOTFOUND`. An offline and cache-preferred install both hit an unavailable Babel generator range. Switching Vite to its built-in JSX transform restored installation, and the final clean `npm ci` succeeded.
+- The implementation added Prisma-backed ownership and migrations, profile and PDF flows, application approvals and simulation, source adapters, Redis discovery scheduling, Gmail, optional OpenAI practice, and supporting UI and tests.
+- Browser tests uncovered ambiguous status and save-action locators and three low-contrast controls. The workflow locators and contrast were corrected, and two browser tests passed.
+- A dev startup check found an invalid `tsx watch` flag order. The latest entry point uses Node watch with the tsx loader and was started successfully. One clean dependency reinstall temporarily interrupted a running watch process.
+- The first npm audit flagged Zod, semver, and Prisma configuration dependencies. Installed patched Zod and scoped overrides, regenerated the lockfile, checked the patched version resolution, repeated the migrations and build, and obtained a clean npm audit.
+- Verification includes `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e`, and PostgreSQL restart persistence. Counts and performance observations appear in [Testing](TESTING.md). The user authorized local development and test infrastructure. Public deployment, paid usage, and real application sending were outside that authorization.
+- Organizer searches did not establish a definitive public competition rubric. The checklist in [Demo guide](DEMO_GUIDE.md) remains provisional.
+- Git entries are captured in local Git history. This repository had no prior commits when implementation began.
