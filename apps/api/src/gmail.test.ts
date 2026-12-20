@@ -38,3 +38,13 @@ it('prepares an attachment and processes only metadata-confirmed evidence', asyn
 it('rejects additional recipient headers', () => {
   expect(() => makeMime({ recipient: 'x@example.test\r\nBcc: y@example.test', subject: 'A', body: 'B', messageId: crypto.randomUUID() })).toThrow();
 });
+
+it('treats recognized recruiter subjects as advisory metadata signals', async () => {
+  const thread = await readThread('fixture', 'thread', async url => {
+    expect(url).toContain('metadataHeaders=Subject');
+    return Response.json({ messages: [{ id: 'sent', labelIds: ['SENT'] }, {
+      id: 'reply', payload: { headers: [{ name: 'From', value: 'recruiter@example.test' }, { name: 'Subject', value: 'Re: Interview invitation' }] },
+    }] });
+  });
+  expect(threadEvidence(thread, 'sent', 'recruiter@example.test')).toMatchObject({ category: 'possible_interview', replyId: 'reply' });
+});

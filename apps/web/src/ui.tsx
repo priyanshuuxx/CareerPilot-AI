@@ -1,19 +1,22 @@
+import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, submittedStatuses } from './workspace-tools';
 import { useEffect, useState, type FormEvent } from 'react';
-import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network } from 'lucide-react';
+import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; saved: boolean };
-type Profile = { name: string; email: string; cgpa?: number; graduationYear?: number; degree?: string; specialization?: string; class10?: number; class12?: number; availability?: string; minCompensation?: string; internships?: string; github?: string; linkedin?: string; workMode?: string; canRelocate?: boolean; skills: string[]; locations: string[]; exclusions: string[]; roles?: string; experience?: string; projects?: string };
+type Profile = { name: string; email: string; cgpa?: number; graduationYear?: number; degree?: string; specialization?: string; class10?: number; class12?: number; availability?: string; minCompensation?: string; internships?: string; github?: string; linkedin?: string; workMode?: string; canRelocate?: boolean; portfolio?: string; minStipend?: string; experienceYears?: number; rejectUnpaid?: boolean; dailyLimit?: number; skills: string[]; locations: string[]; exclusions: string[]; roles?: string; experience?: string; projects?: string };
 type Resume = { id: string; filename: string; text: string };
 type Analysis = { score: number; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean } };
 type Interview = { question: string; guidance: string; evidence?: string };
-type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; nextRun: string; runs: { id: string; status: string; imported: number; updatedAt: string }[] };
-type Intelligence = { skills: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string;
+type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; stopped: boolean; timezone: string; localTime?: string; prepareDrafts: boolean; nextRun: string; runs: { id: string; status: string; imported: number; prepared: number; error?: string; updatedAt: string }[] };
+type Intelligence = { skills: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
   keywords: { skill: string; evidence: string }[]; risk: Analysis['risk'] }[] };
 type Gmail = { available: boolean; mailbox?: string };
-type Application = { id: string; gmailThreadId?: string; recipient?: string; attachmentName?: string; job: Job; status: string; subject: string; body: string; events: { id: string; status: string; createdAt: string }[] };
+type Application = { id: string; gmailThreadId?: string; recipient?: string; attachmentName?: string; job: Job; status: string; subject: string; body: string; notes?: string; followUpAt?: string; submissionReference?: string; matchScore?: number; channel?: string; createdAt: string; events: { id: string; status: string; createdAt: string }[] };
 const emptyJob = { title: '', company: '', location: 'Remote', description: '', url: '' };
-const pages = [['Overview', LayoutDashboard], ['Discover jobs', Search], ['Saved jobs', Bookmark], ['Applications', Send], ['Intelligence', Network], ['Analytics', ChartNoAxesCombined], ['Resumes', FileText], ['Automation', Clock3], ['Integrations', Mail], ['Profile', Settings]] as const;
+const pages = [['Overview', LayoutDashboard], ['Discover jobs', Search], ['Saved jobs', Bookmark], ['Applications', Send], ['Intelligence', Network], ['Analytics', ChartNoAxesCombined], ['Resumes', FileText], ['Automation', Clock3], ['Email workspace', Mail], ['Integrations', Settings], ['Company checks', ShieldCheck], ['Recruiters', Users], ['Activity replay', ScrollText], ['Career twin', UserRound], ['Profile', Settings]] as const;
 type Page = typeof pages[number][0];
+const pageHash = (name: Page) => name.toLowerCase().replace(/ /g, '-');
+const pageFromLocation = (): Page => pages.find(([name]) => `#${pageHash(name)}` === location.hash)?.[0] ?? 'Overview';
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -32,7 +35,20 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 
 export default function App() {
   const [session, setSession] = useState<{ demo: boolean; ai?: boolean; automation?: boolean } | null>();
-  const [page, setPage] = useState<Page>('Overview');
+  const [page, updatePage] = useState<Page>(pageFromLocation);
+  const [sidebar, setSidebar] = useState(() => localStorage.getItem('careerpilot-sidebar') === 'compact');
+  function setPage(next: Page) {
+    const target = `#${pageHash(next)}`;
+    if (location.hash !== target) history.pushState(null, '', target);
+    updatePage(next);
+  }
+  useEffect(() => {
+    const restore = () => updatePage(pageFromLocation());
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  useEffect(() => { localStorage.setItem('careerpilot-sidebar', sidebar ? 'compact' : 'expanded'); }, [sidebar]);
+
   const [profile, setProfile] = useState<Profile>();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -44,7 +60,14 @@ export default function App() {
   const [filter, setFilter] = useState('');
   const [showImport, setShowImport] = useState(false);
   const [draft, setDraft] = useState(emptyJob);
+  const [loadingIntelligence, setLoadingIntelligence] = useState(false);
   const [intelligence, setIntelligence] = useState<Intelligence>();
+  const [trackerMode, setTrackerMode] = useState<'board' | 'list'>('list');
+  const [trackerSearch, setTrackerSearch] = useState('');
+  const [trackerStatus, setTrackerStatus] = useState('');
+  const [trackerSort, setTrackerSort] = useState('newest');
+  const [automationPreview, setAutomationPreview] = useState<{ scheduleId: string; source: string; board: string; nextRun: string; maximumDraftsPerRun: number; imports: number; sends: number }>();
+  const [providers, setProviders] = useState<{ openai: { configured: boolean; model?: string }; gmail: { configured: boolean; callback?: string } }>();
   const [selectedSkill, setSelectedSkill] = useState('');
   const [profileStep, setProfileStep] = useState('Education');
   const [comparisons, setComparisons] = useState<Record<string, { matches: { term: string; evidence?: string }[] }>>({});
@@ -56,6 +79,15 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [dark, setDark] = useState(() => localStorage.getItem('careerpilot-theme') === 'dark');
 
+  useEffect(() => {
+    if (!session || page !== 'Intelligence' || intelligence) return;
+    let current = true;
+    setLoadingIntelligence(true);
+    void api<Intelligence>('/intelligence').then(value => { if (current) setIntelligence(value); })
+      .catch(error => { if (current) setError(String(error.message)); })
+      .finally(() => { if (current) setLoadingIntelligence(false); });
+    return () => { current = false; };
+  }, [page, session, intelligence]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     localStorage.setItem('careerpilot-theme', dark ? 'dark' : 'light');
@@ -83,6 +115,10 @@ export default function App() {
     setResumes([]);
     setSchedules([]);
     setGmail(undefined);
+    setProviders(undefined);
+    setAutomationPreview(undefined);
+    setTrackerSearch('');
+    setTrackerStatus('');
     setAnalysis({});
     setComparisons({});
     setIntelligence(undefined);
@@ -107,7 +143,7 @@ export default function App() {
           setPage('Integrations');
           if (callback === 'connected') setNotice('Gmail connected.');
           else setError('Gmail connection could not be completed.');
-          history.replaceState(null, '', window.location.pathname);
+          history.replaceState(null, '', window.location.pathname + '#integrations');
         }
       })
       .catch((failure: Error) => {
@@ -192,6 +228,9 @@ export default function App() {
         class10: values.class10 ? Number(values.class10) : undefined,
         class12: values.class12 ? Number(values.class12) : undefined,
         canRelocate: values.canRelocate === 'on',
+        rejectUnpaid: values.rejectUnpaid === 'on',
+        experienceYears: values.experienceYears === '' ? undefined : Number(values.experienceYears),
+        dailyLimit: values.dailyLimit === '' ? undefined : Number(values.dailyLimit),
         skills: split('skills'), locations: split('locations'), exclusions: split('exclusions'),
       });
       setProfile(updated);
@@ -241,6 +280,8 @@ export default function App() {
           {interview[job.id] && <details open><summary>Interview practice</summary><ol>{interview[job.id].map(item =>
             <li key={item.question}><strong>{item.question}</strong><p>{item.guidance}</p>{item.evidence && <blockquote>{item.evidence}</blockquote>}</li>
           )}</ol></details>}
+          {interview[job.id] && <PracticeAnswer job={job} api={api} perform={perform} busy={busy} />}
+          <ListingTools job={job} api={api} perform={perform} busy={busy} ai={Boolean(session?.ai)} demo={Boolean(session?.demo)} />
           {report && <div className="analysis">
             <div><strong>{report.score}/100</strong><span className="badge">{format(report.classification)}</span><span className="badge amber">{format(report.risk.level)}</span></div>
             <ul>{report.explanations.map((line, index) => <li key={index}>{line}</li>)}</ul>
@@ -284,13 +325,15 @@ export default function App() {
     })}</div>;
   }
 
-  return <div className="shell">
+  return <div className={sidebar ? 'shell shell-compact' : 'shell'}>
     <aside>
+      <button type="button" className="sidebar-control secondary" aria-label={sidebar ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-expanded={!sidebar} onClick={() => setSidebar(value => !value)}>{sidebar ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
       <div className="brand"><Sparkles size={17} /><span>CareerPilot<b>AI</b></span></div>
       <nav aria-label="Workspace">{pages.map(([label, Icon]) => <button key={label} aria-label={label} aria-current={page === label ? 'page' : undefined} className={page === label ? 'active' : ''} onClick={() => {
         setPage(label); setError(''); setNotice('');
         if (label !== 'Profile') setRecoveryCode('');
-        if (label === 'Intelligence') void perform(async () => setIntelligence(await api<Intelligence>('/intelligence')));
+
       }}><Icon size={17} />{label}</button>)}</nav>
       <div className="sideBottom"><span className="avatar" aria-hidden>{profile?.name.slice(0, 2).toUpperCase()}</span><strong>{profile?.name}</strong>
         <button className="link" aria-label="Sign out" disabled={busy} onClick={() => void perform(async () => { await api('/auth/logout', 'POST'); forgetSession(); })}><LogOut size={16} /></button></div>
@@ -304,6 +347,14 @@ export default function App() {
           ['Awaiting approval', applications.filter(item => item.status === 'awaiting_approval').length],
           [session.demo ? 'Simulated replies' : 'Approved drafts', applications.filter(item => item.status === (session.demo ? 'simulated_reply' : 'approved')).length],
         ].map(([label, value]) => <div className="metric" key={label}><div><small>{label}</small><strong>{value}</strong></div></div>)}</div>
+        {session.demo && <section className="demo-route" aria-label="Guided demo">
+          <div><h2>Explore a synthetic application</h2><p>Compare the three seeded listings, then walk a draft through approval and a simulated response.</p></div>
+          <div className="actionRow">
+            <button className="secondary" onClick={() => setPage('Discover jobs')}>Compare job evidence</button>
+            <button className="secondary" onClick={() => setPage('Applications')}>Review application tracker</button>
+            <button className="secondary" onClick={() => setPage('Analytics')}>Explore recorded impact</button>
+          </div>
+        </section>}
         <div className="sectionHead"><h2>Recent jobs</h2><button className="link" onClick={() => setPage('Discover jobs')}>View all</button></div>{renderJobs(jobs.slice(0, 3))}
       </>}
       {page === 'Discover jobs' && <>
@@ -330,6 +381,25 @@ export default function App() {
             </div><button className="primary" disabled={busy}>Import up to 25 listings</button>
           </form>
         </details>
+        <details className="form"><summary>Import listings from CSV</summary>
+          <form onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const file = new FormData(form).get('csv');
+            if (!(file instanceof File)) return;
+            void perform(async () => {
+              if (file.size > 300000) throw Error('Use a CSV under 300 KB');
+              const result = await api<{ imported: number; duplicates: number; rejected: number[] }>('/jobs/csv', 'POST', { csv: await file.text() });
+              form.reset();
+              await refresh();
+              setNotice(`Imported ${result.imported}; skipped ${result.duplicates} duplicates.${result.rejected.length ? ` Invalid listing rows: ${result.rejected.join(', ')}.` : ''}`);
+            });
+          }}>
+            <p>Include title, company and description headers. Location and url are optional. Limit 100 listings.</p>
+            <label>Listing CSV<input type="file" name="csv" accept=".csv,text/csv" required /></label>
+            <button className="secondary" disabled={busy}>Import CSV</button>
+          </form>
+        </details>
         <label className="search">Search jobs<input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Role, company or location" /></label>
         {renderJobs(jobs.filter(job => `${job.title} ${job.company} ${job.location}`.toLowerCase().includes(filter.trim().toLowerCase())))}
       </>}
@@ -343,17 +413,35 @@ export default function App() {
             {[...new Set(intelligence.skills)].map(skill => <button key={skill} className="secondary" aria-pressed={selectedSkill === skill} onClick={() => setSelectedSkill(skill)}>{skill}</button>)}
           </div>
         </section>
-        <div className="sectionHead"><div><h2>Ranked opportunities</h2><p>Ordered by risk restrictions, mandatory conflicts, fit score, and import date. Up to 100 recent listings.</p></div></div>
+        <CareerGraph skills={intelligence.skills} opportunities={intelligence.opportunities} projects={profile?.projects} />
+        <div className="sectionHead"><div><h2>Ranked opportunities</h2><p>Ordered by restrictions, mandatory conflicts, and a rank based on fit, recency, evidence and application access. Up to 100 recent listings.</p></div></div>
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).map(item =>
           <article className="form" key={item.id}><h3>{item.title} · {item.company}</h3>
-            <p>{item.score}/100 · {format(item.classification)} · {format(item.risk.level)}</p>
-            <p>{item.risk.evidence}</p>
+            <p>{item.score}/100 fit · {item.rank} rank points · {format(item.classification)} · {format(item.risk.level)}</p>
+            <p>{item.risk.evidence}</p><p>{item.rankingEvidence.join(' · ')}</p>
             <ul>{item.keywords.map(keyword => <li key={keyword.skill}>{keyword.skill} → {keyword.evidence}</li>)}</ul>
           </article>)}
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).length === 0
           && <div className="empty">No listings with evidence for this selection.</div>}
-      </> : <div className="empty" role="status">{busy ? 'Evaluating your opportunities…' : 'Opportunity analysis is unavailable.'}</div>)}
-      {page === 'Analytics' && <Analytics jobs={jobs} applications={applications} demo={session.demo} />}
+      </> : <div className="empty" role="status">{loadingIntelligence ? 'Evaluating your opportunities…' : 'Opportunity analysis is unavailable.'}</div>)}
+      {page === 'Company checks' && <CompanyIntelligence jobs={jobs} api={api} perform={perform} busy={busy} />}
+      {page === 'Recruiters' && <Recruiters jobs={jobs} api={api} perform={perform} busy={busy} />}
+      {page === 'Activity replay' && <Activity api={api} perform={perform} busy={busy} />}
+      {page === 'Career twin' && profile && <section className="form">
+        <h2>Candidate-confirmed information</h2>
+        <dl className="twin-grid">
+          {Object.entries({
+            Education: [profile.degree, profile.specialization, profile.graduationYear].filter(Boolean).join(' · '),
+            'CGPA out of 10': profile.cgpa, Skills: profile.skills.join(', '), Projects: profile.projects,
+            Experience: profile.experience, Internships: profile.internships, Roles: profile.roles,
+            Locations: profile.locations.join(', '), Availability: profile.availability, 'Minimum compensation': profile.minCompensation,
+            'Excluded companies': profile.exclusions.join(', '), 'Fee policy': 'Block listings requiring payment',
+            'Unpaid roles': profile.rejectUnpaid !== false ? 'Block unpaid roles' : 'Show caution for unpaid roles',
+          }).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value === undefined || value === '' ? 'No value entered' : value}</dd></div>)}
+        </dl>
+        <button className="secondary" onClick={() => setPage('Profile')}>Edit candidate profile</button>
+      </section>}
+      {page === 'Analytics' && <><Analytics jobs={jobs} applications={applications} demo={session.demo} /><Impact api={api} perform={perform} busy={busy} /></>}
       {page === 'Applications' && <div className="jobList">
         {applications.length > 0 && <div className="sectionHead">
           <span>{applications.length} tracked</span>
@@ -364,7 +452,30 @@ export default function App() {
           }}>Export CSV</button>
         </div>}
         {!applications.length && <div className="empty"><h2>No application drafts</h2><button className="secondary" onClick={() => setPage('Discover jobs')}>Browse jobs</button></div>}
-        {applications.map(item => <article className="jobCard" key={item.id}><div className="jobInfo">
+        <div className="tracker-filters">
+          <label>Tracker view<select value={trackerMode} onChange={event => setTrackerMode(event.target.value === 'board' ? 'board' : 'list')}>
+            <option value="list">List</option><option value="board">Kanban</option>
+          </select></label>
+          <label>Search applications<input value={trackerSearch} onChange={event => setTrackerSearch(event.target.value)} /></label>
+          <label>Status filter<select value={trackerStatus} onChange={event => setTrackerStatus(event.target.value)}>
+            <option value="">All statuses</option>{[...new Set(applications.map(item => item.status))].map(status => <option key={status} value={status}>{format(status)}</option>)}
+          </select></label>
+          <label>Sort applications<select value={trackerSort} onChange={event => setTrackerSort(event.target.value)}>
+            <option value="newest">Newest first</option><option value="score">Highest match</option><option value="company">Company name</option>
+          </select></label>
+        </div>
+        <TrackerBoard mode={trackerMode} entries={applications.filter(item =>
+          (!trackerStatus || trackerStatus === item.status) && `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(trackerSearch.trim().toLowerCase()))
+          .sort((left, right) => trackerSort === 'company' ? left.job.company.localeCompare(right.job.company)
+            : trackerSort === 'score' ? (right.matchScore ?? 0) - (left.matchScore ?? 0) : right.createdAt.localeCompare(left.createdAt))}
+          onMove={(id, status) => {
+            if (!applications.some(item => item.id === id && submittedStatuses.includes(item.status))) return;
+            if (window.confirm(`Record ${format(status)} as a candidate-reported outcome?`)) void perform(async () => {
+              await api(`/applications/${id}/tracking`, 'PATCH', { status });
+              await refresh();
+            });
+          }}
+          render={item => <article className="jobCard" key={item.id}><div className="jobInfo">
           <h3>{item.job.title} · {item.job.company}</h3><span className="badge">{format(item.status)}</span>
           <details><summary>Draft and status history</summary><strong>{item.subject}</strong><p className="preserve">{item.body}</p>
             <ol>{item.events.map(event => <li key={event.id}>{format(event.status)} · {new Date(event.createdAt).toLocaleString()}</li>)}</ol></details>
@@ -419,7 +530,8 @@ export default function App() {
               if (window.confirm('Withdraw this application draft?')) transition(item.id, 'withdraw');
             }}>Withdraw</button>}
           </div>
-        </div></article>)}
+          <TrackingTools item={item} reload={refresh} api={api} perform={perform} busy={busy} demo={session.demo} />
+        </div></article>} />
       </div>}
       {page === 'Resumes' && <>
         <form className="form" onSubmit={uploadResume}><label>Resume PDF<input type="file" name="resume" accept=".pdf,application/pdf" required /></label>
@@ -440,6 +552,14 @@ export default function App() {
             <label>Compare with listing<select name="jobId">{jobs.map(job => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}</select></label>
             <button className="secondary" disabled={busy}>Compare keywords</button>
           </form>}
+          {profile && <ResumeProfileImport resumeId={item.id} api={api} perform={perform} busy={busy} apply={async selection => {
+            const data = { ...profile, ...(selection.name && { name: selection.name }), ...(selection.email && { email: selection.email }),
+              skills: [...new Set([...profile.skills, ...(selection.skills ?? [])])].slice(0, 50) };
+            setProfile(await api<Profile>('/profile', 'PUT', data));
+            setAnalysis({});
+            setIntelligence(undefined);
+          }} />}
+          <ResumeStudio resumeId={item.id} jobs={jobs} ai={Boolean(session.ai)} demo={session.demo} api={api} perform={perform} busy={busy} />
           {comparisons[item.id] && <section>
             <h3>Listing keywords and resume evidence</h3>
             {comparisons[item.id].matches.length === 0 && <p>The listing has no explicit skills list to compare.</p>}
@@ -449,7 +569,16 @@ export default function App() {
           </section>}
         </article>)}
       </>}
+      {page === 'Email workspace' && <EmailWorkspace api={api} perform={perform} busy={busy} />}
       {page === 'Integrations' && <section className="form">
+        <h2>Provider configuration</h2>
+        <p>Credentials are set on the server. This check reads configuration without calling either provider.</p>
+        <button className="secondary" disabled={busy} onClick={() => void perform(async () => setProviders(await api('/providers')))}>Check provider configuration</button>
+        {providers && <dl>
+          <dt>OpenAI</dt><dd>{providers.openai.configured ? `Configured model ${providers.openai.model}. Live access untested here.` : 'Unavailable. Configure OPENAI_API_KEY and OPENAI_MODEL on the server.'}</dd>
+          <dt>Gmail OAuth</dt><dd>{providers.gmail.configured ? 'Server configured. Connect an authorized test mailbox to verify consent.' : 'Set the Google client ID, client secret, registered redirect URI, and token encryption key.'}</dd>
+          {providers.gmail.callback && <><dt>Registered callback</dt><dd>{providers.gmail.callback}</dd></>}
+        </dl>}
         <h2>Gmail</h2>
         {gmail?.mailbox ? <>
           <p>Connected as {gmail.mailbox}. CareerPilot can send approved drafts and read message metadata in tracked threads.</p>
@@ -475,7 +604,8 @@ export default function App() {
           const form = event.currentTarget;
           const values = Object.fromEntries(new FormData(form));
           void perform(async () => {
-            await api('/automation', 'POST', { ...values, hours: Number(values.hours) });
+            await api('/automation', 'POST', { ...values, hours: Number(values.hours),
+              localTime: values.localTime || null, prepareDrafts: values.prepareDrafts === 'on' });
             form.reset();
             await refresh();
             setNotice('Discovery schedule saved.');
@@ -486,6 +616,9 @@ export default function App() {
             <label>Board name<input name="board" placeholder="Company slug" required /></label>
             <label>Company name<input name="company" maxLength={160} required /></label>
             <label>Import interval in hours<input name="hours" type="number" min={1} max={168} defaultValue={24} required /></label>
+            <label>IANA timezone<input name="timezone" defaultValue="UTC" required /></label>
+            <label>Daily local time (optional)<input name="localTime" type="time" /></label>
+            <label className="checkField"><input name="prepareDrafts" type="checkbox" /> Prepare drafts for review after importing</label>
           </div>
           <button className="primary" disabled={busy}>Create discovery schedule</button>
         </form>}
@@ -493,28 +626,37 @@ export default function App() {
         {!schedules.length && <div className="empty">No schedules have been created.</div>}
         {schedules.map(schedule => <section className="form" key={schedule.id}>
           <h3>{schedule.company} · {schedule.provider}/{schedule.board}</h3>
-          <p>{schedule.enabled ? `Next import ${new Date(schedule.nextRun).toLocaleString()}` : 'Paused'}</p>
+          <p>{schedule.enabled ? `Next import ${new Date(schedule.nextRun).toLocaleString()}` : schedule.stopped ? 'Stopped' : 'Paused'}</p>
           <form onSubmit={event => {
             event.preventDefault();
-            const hours = Number(new FormData(event.currentTarget).get('hours'));
+            const data = Object.fromEntries(new FormData(event.currentTarget));
             void perform(async () => {
-              await api(`/automation/${schedule.id}`, 'PATCH', { enabled: schedule.enabled, hours });
+              await api(`/automation/${schedule.id}`, 'PATCH', { hours: Number(data.hours), timezone: data.timezone, localTime: data.localTime || null, prepareDrafts: data.prepareDrafts === 'on' });
               await refresh();
               setNotice('Schedule updated.');
             });
           }}>
             <label>Interval in hours<input name="hours" type="number" min={1} max={168} defaultValue={schedule.hours} required /></label>
+            <label>Schedule timezone<input name="timezone" defaultValue={schedule.timezone} required /></label>
+            <label>Schedule local time<input name="localTime" type="time" defaultValue={schedule.localTime} /></label>
+            <label className="checkField"><input name="prepareDrafts" type="checkbox" defaultChecked={schedule.prepareDrafts} /> Prepare drafts</label>
             <button className="secondary" disabled={busy}>Save interval</button>
           </form>
           <div className="actionRow">
-            <button className="secondary" disabled={busy || !session.automation} onClick={() => void perform(async () => {
+            <button className="secondary" disabled={busy || !session.automation || schedule.stopped} onClick={() => void perform(async () => {
               await api(`/automation/${schedule.id}/run`, 'POST');
               setNotice('Import queued. Refresh activity to view the result.');
             })}>Run now</button>
             <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
-              await api(`/automation/${schedule.id}`, 'PATCH', { enabled: !schedule.enabled, hours: schedule.hours });
+              await api(`/automation/${schedule.id}`, 'PATCH', { enabled: !schedule.enabled, stopped: false });
               await refresh();
-            })}>{schedule.enabled ? 'Pause' : 'Resume'}</button>
+            })}>{schedule.enabled ? 'Pause' : schedule.stopped ? 'Start' : 'Resume'}</button>
+            <button className="secondary" disabled={busy || schedule.stopped} onClick={() => void perform(async () => {
+              await api(`/automation/${schedule.id}`, 'PATCH', { enabled: false, stopped: true });
+              await refresh();
+            })}>Stop schedule</button>
+            <button className="secondary" disabled={busy} onClick={() => void perform(async () =>
+              setAutomationPreview(await api(`/automation/${schedule.id}/preview`)))}>Preview schedule</button>
             <button className="secondary" disabled={busy} onClick={() => {
               if (window.confirm('Delete this schedule and its execution history?')) void perform(async () => {
                 await api(`/automation/${schedule.id}`, 'DELETE');
@@ -522,7 +664,9 @@ export default function App() {
               });
             }}>Delete schedule</button>
           </div>
-          <ul>{schedule.runs.map(run => <li key={run.id}>{format(run.status)} · {run.imported} imported · {new Date(run.updatedAt).toLocaleString()}</li>)}</ul>
+          {automationPreview?.scheduleId === schedule.id && <p role="status">Dry run · {automationPreview.source}/{automationPreview.board} · up to {automationPreview.imports} listings, {automationPreview.maximumDraftsPerRun} drafts, {automationPreview.sends} sends. Next run {new Date(automationPreview.nextRun).toLocaleString()}.</p>}
+          <ul>{schedule.runs.map(run => <li key={run.id}>{format(run.status)} · {run.imported} imported · {run.prepared} drafts · {new Date(run.updatedAt).toLocaleString()}
+            {run.error && <p>{run.error}</p>}</li>)}</ul>
         </section>)}
       </>}
       {page === 'Profile' && profile && <><form className="form" onSubmit={saveProfile}>
@@ -559,6 +703,11 @@ export default function App() {
             <label>Preferred roles<input name="roles" defaultValue={profile.roles} /></label>
             <label>Preferred locations, comma-separated<input name="locations" defaultValue={profile.locations.join(', ')} /></label>
             <label>Excluded companies, comma-separated<input name="exclusions" defaultValue={profile.exclusions.join(', ')} /></label>
+            <label>Portfolio URL<input name="portfolio" type="url" defaultValue={profile.portfolio} /></label>
+            <label>Minimum stipend<input name="minStipend" defaultValue={profile.minStipend} /></label>
+            <label>Years of professional experience<input name="experienceYears" type="number" min={0} max={70} step="any" defaultValue={profile.experienceYears} /></label>
+            <label>Daily Gmail application limit<input name="dailyLimit" type="number" min={1} max={50} defaultValue={profile.dailyLimit} /></label>
+            <label className="checkField"><input type="checkbox" name="rejectUnpaid" defaultChecked={profile.rejectUnpaid !== false} /> Block unpaid roles</label>
             <label>Availability<input name="availability" defaultValue={profile.availability} /></label>
             <label>Minimum compensation, with currency and period<input name="minCompensation" defaultValue={profile.minCompensation} /></label>
             <label>Preferred work arrangement<select name="workMode" defaultValue={profile.workMode ?? ''}>

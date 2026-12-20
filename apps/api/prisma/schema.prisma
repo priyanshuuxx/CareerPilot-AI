@@ -21,6 +21,7 @@ model User {
   schedules    DiscoverySchedule[]
   gmail        GmailConnection?
   gmailState   GmailState?
+  contacts     RecruiterContact[]
 }
 
 model Session {
@@ -53,6 +54,10 @@ model Job {
   saved       Boolean       @default(false)
   createdAt   DateTime      @default(now())
   application Application?
+  checks CompanyCheck[]
+  contacts RecruiterContact[]
+  decisions DecisionEvent[]
+  reviews ResumeReview[]
   @@unique([userId, fingerprint])
   @@index([userId, createdAt])
 }
@@ -64,6 +69,8 @@ model Resume {
   filename  String
   pdf       Bytes
   text      String
+  reviews   ResumeReview[]
+  applications Application[]
   createdAt DateTime @default(now())
   @@index([userId, createdAt])
 }
@@ -78,6 +85,13 @@ enum ApplicationStatus {
   applied
   recruiter_replied
   withdrawn
+  external_reported
+  assessment
+  shortlisted
+  interview_scheduled
+  offer_received
+  rejected
+  blocked
 }
 
 model Application {
@@ -94,6 +108,13 @@ model Application {
   gmailReplyId String?
   gmailMailbox String?
   attachmentName String?
+  resumeId String?
+  resume Resume? @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  matchScore Int?
+  channel String?
+  submissionReference String?
+  followUpAt DateTime?
+  notes String @default("")
   createdAt DateTime          @default(now())
   events    ApplicationEvent[]
 }
@@ -103,6 +124,8 @@ model ApplicationEvent {
   applicationId String
   application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   status        ApplicationStatus
+  source        String @default("workflow")
+  note          String?
   createdAt     DateTime          @default(now())
   @@index([applicationId, createdAt])
 }
@@ -116,6 +139,10 @@ model DiscoverySchedule {
   company   String
   hours     Int
   enabled   Boolean        @default(true)
+  stopped   Boolean        @default(false)
+  timezone  String         @default("UTC")
+  localTime String?
+  prepareDrafts Boolean    @default(false)
   nextRun   DateTime
   runs      DiscoveryRun[]
   @@unique([userId, provider, board])
@@ -128,6 +155,8 @@ model DiscoveryRun {
   schedule   DiscoverySchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   status     String
   imported   Int               @default(0)
+  prepared   Int               @default(0)
+  error      String?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   @@index([scheduleId, createdAt])
@@ -147,4 +176,63 @@ model GmailState {
   stateHash    String
   verifier     String
   expiresAt    DateTime
+}
+
+model CompanyCheck {
+  id          String   @id @default(uuid())
+  jobId       String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  source      String
+  sourceUrl   String?
+  status      String
+  evidence    Json
+  createdAt   DateTime @default(now())
+  @@index([jobId, createdAt])
+}
+
+model RecruiterContact {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String?
+  job       Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  name      String
+  company   String
+  role      String
+  email     String
+  source    String
+  sourceUrl String?
+  evidence  String
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, company, email])
+  @@index([userId, createdAt])
+}
+
+model DecisionEvent {
+  id          String   @id @default(uuid())
+  jobId       String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  step        String
+  outcome     String
+  detail      Json
+  durationMs  Int?
+  model       String?
+  inputTokens Int?
+  outputTokens Int?
+  createdAt   DateTime @default(now())
+  @@index([jobId, createdAt])
+}
+
+model ResumeReview {
+  id          String   @id @default(uuid())
+  resumeId    String
+  resume      Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  artifact    Json
+  createdAt   DateTime @default(now())
+  approvedAt  DateTime?
+  @@index([resumeId, createdAt])
 }

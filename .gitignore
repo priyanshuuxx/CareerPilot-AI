@@ -7,3 +7,6 @@ dist/
 coverage/
 playwright-report/
 test-results/
+
+# Local application plans may contain candidate contact information.
+careerpilot-handoff*.json

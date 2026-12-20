@@ -140,17 +140,27 @@ export async function sendMessage(token: string, raw: string, fetcher = fetch) {
 }
 
 export async function readThread(token: string, id: string, fetcher = fetch) {
-  return threadSchema.parse(await gmailRequest(`/threads/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From`, token, undefined, fetcher));
+  return threadSchema.parse(await gmailRequest(`/threads/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, token, undefined, fetcher));
 }
 
-export function threadEvidence(thread: z.infer<typeof threadSchema>, sentId: string, recipient: string) {
+export function threadEvidence(thread: z.infer<typeof threadSchema>, sentId: string, recipient: string): { delivered: boolean; replyId?: string; category?: string } {
   const sentIndex = thread.messages.findIndex(message => message.id === sentId && message.labelIds.includes('SENT'));
   if (sentIndex === -1) return { delivered: false };
-  const reply = thread.messages.slice(sentIndex + 1).find(message => {
+  const reply = thread.messages.slice(sentIndex + 1).reverse().find(message => {
     if (message.labelIds.includes('SENT')) return false;
     const from = message.payload?.headers.find(header => header.name.toLowerCase() === 'from')?.value.trim();
     const address = from?.match(/<([^<>]+)>\s*$/)?.[1] ?? from;
     return address?.toLowerCase() === recipient.toLowerCase();
   });
-  return { delivered: true, replyId: reply?.id };
+  const subject = reply?.payload?.headers.find(header => header.name.toLowerCase() === 'subject')?.value.slice(0, 200);
+  const category = subject && categorizeSubject(subject);
+  return { delivered: true, replyId: reply?.id, ...(category ? { category } : {}) };
+}
+
+export function categorizeSubject(subject: string) {
+  const clean = subject.replace(/^(?:(?:re|fwd?):\s*)+/i, '');
+  if (/\b(?:application (?:was )?unsuccessful|application update:.*(?:rejection|declined)|not moving forward|unable to proceed)\b/i.test(clean)) return 'possible_rejection';
+  if (/\b(?:interview invitation|schedule (?:an?|your) interview|interview availability|invite to interview)\b/i.test(clean)) return 'possible_interview';
+  if (/\b(?:application (?:received|confirmation)|confirmation of (?:your )?application|thank you for applying)\b/i.test(clean)) return 'possible_confirmation';
+  return undefined;
 }

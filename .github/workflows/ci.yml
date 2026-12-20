@@ -3,6 +3,7 @@ on: [push, pull_request]
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -41,3 +42,11 @@ jobs:
       - run: npm run lint && npm run typecheck && npm test && npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm audit --audit-level=high
+      - run: docker build --tag careerpilot:ci .
+      - name: Smoke-test the production container
+        run: |
+          cid=$(docker run --detach --network host -e DATABASE_URL -e REDIS_URL -e PORT=4200 -e WEB_ORIGIN=http://localhost:4200 careerpilot:ci)
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 2 http://localhost:4200/api/health
+          curl --fail --silent --show-error http://localhost:4200/ >/dev/null

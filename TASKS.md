@@ -14,3 +14,23 @@
 - [ ] Implement remaining eligibility policies, role-specific profile extraction, independent company verification, recruiter directory, and advanced application workflows.
 - [ ] Complete the remaining pages, Kanban and career graph, broad automated interaction coverage, and a full accessibility review.
 - [ ] Validate Docker build, production deployment and official submission requirements. See the known limitations.
+
+## Competition requirements follow-up
+
+- [x] Read original and expanded briefs and inspect repository baseline
+- [ ] Implement persisted company checks, contacts, application assistance, and tracker outcomes
+- [ ] Implement evidence-backed AI tasks, resume reviews, and activity replay
+- [ ] Expand ranking, graph, analytics, and automation controls
+- [ ] Exercise every available page in Chrome and document exact coverage
+- [ ] Verify clean install, migration, image, provider contracts, and competition requirements
+- [ ] Publish the requirement-by-requirement audit and update the handoff
+
+## Resumption verification
+
+- [x] Preserve the previous session's uncommitted implementation and apply migration 00600.
+- [x] Fix and rerun initial Chrome suite. Resolve module loading and color contrast regressions.
+- [x] Test the real GLEIF API route with Deutsche Bank. Record ambiguous result and add optional LEI input.
+- [x] Add tracked email workspace, follow-up draft, mock interview feedback, resume profile suggestions, and approved cover-letter export.
+- [x] Document official public program rules and provider credentials.
+- [ ] Verify final source from a fresh checkout and validate the production application image.
+- [ ] Complete remaining partial and missing rows in the master audit.

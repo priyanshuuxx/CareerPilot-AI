@@ -6,6 +6,10 @@ import express, { type NextFunction, type Request, type Response, type RequestHa
 import helmet from 'helmet';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { parseListingCsv } from './tabular-import.js';
+import { workspaceFeatures } from './workspace-features.js';
+import { prepareDraft, qualityReview } from './quality.js';
+import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, skillPattern } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
 import { boardInput } from './sources.js';
@@ -32,6 +36,11 @@ const profileSchema = z.object({
   linkedin: z.union([z.literal(''), z.string().max(500).url().refine(value => /^https:\/\//i.test(value))]).optional(),
   workMode: z.enum(['', 'remote', 'hybrid', 'on_site']).optional(),
   canRelocate: z.boolean().optional(),
+  portfolio: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(500)]).optional(),
+  minStipend: z.string().trim().max(100).optional(),
+  experienceYears: z.number().min(0).max(70).optional(),
+  rejectUnpaid: z.boolean().default(true),
+  dailyLimit: z.number().int().min(1).max(50).optional(),
   skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
   locations: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
   exclusions: z.array(z.string().trim().min(1).max(160)).max(50).default([]),
@@ -50,6 +59,9 @@ const jobSchema = z.object({
   description: z.string().trim().min(30).max(30000),
   url: z.string().max(2000).url().refine(value => /^https?:\/\//i.test(value)).optional(),
 });
+function manualFingerprint(item: z.infer<typeof jobSchema>) {
+  return digest(JSON.stringify([item.title, item.company, item.location, item.description].map(value => value.toLowerCase().replace(/\s+/g, ' '))));
+}
 const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/' };
 const sessionLife = 7 * 24 * 60 * 60 * 1000;
 const resumeMetadata = { id: true, filename: true, text: true, createdAt: true } as const;
@@ -153,7 +165,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     if (process.env.ALLOW_DEMO === 'false') return res.status(404).json({ error: 'Demo unavailable' });
     const email = demoEmail(sessionToken());
     const demoJobs = [
-      { title: 'Frontend Engineering Intern', company: 'Tern Systems', location: 'Remote', description: 'Required skills: TypeScript and React. Minimum CGPA: 7.5.' },
+      { title: 'Frontend Engineering Intern', company: 'Tern Systems', location: 'Remote', description: 'Required skills: TypeScript and React. Minimum CGPA: 7.5.\nRecruitment contact: hiring@tern.example.test' , url: 'https://tern.example.test/careers/front-end' },
       { title: 'Platform Engineering Intern', company: 'Mica Works', location: 'Hybrid', description: 'Required skills: Node.js and TypeScript. Minimum CGPA: 9.0.' },
       { title: 'Junior Web Developer', company: 'Synthetic Careers', location: 'Remote', description: 'Required skills: React. A registration fee is required before application review.' },
     ];
@@ -207,13 +219,19 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const data = await db.user.findUniqueOrThrow({ where: { id: owner(res).id }, select: {
       email: true, demo: true, createdAt: true, profile: true,
       schedules: { include: { runs: true } },
-      jobs: { include: { application: { include: { events: true } } } },
+      jobs: { include: { application: { include: { events: true } }, checks: true, decisions: true, reviews: true } },
+      contacts: true,
       resumes: { select: resumeMetadata },
     } });
     res.json(data);
   }));
 
   const gmailReturn = () => new URL('/', process.env.WEB_ORIGIN ?? 'http://localhost:5173');
+  app.get('/api/providers', (_req, res) => {
+    const demo = owner(res).demo;
+    res.json({ demo, openai: { configured: !demo && aiAvailable(), model: !demo && aiAvailable() ? process.env.OPENAI_MODEL : null },
+      gmail: { configured: !demo && gmailConfigured(), callback: !demo ? process.env.GMAIL_REDIRECT_URI ?? null : null } });
+  });
   app.get('/api/gmail', wrap(async (_req, res) => {
     const account = owner(res);
     const connection = await db.gmailConnection.findUnique({ where: { userId: account.id }, select: { mailbox: true } });
@@ -267,8 +285,11 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       userProfile(id),
     ]);
     if (draft.status !== 'approved') return res.status(409).json({ error: 'Only an approved draft can be sent' });
-    const report = assess(candidate, draft.job);
-    if (report.risk.blocked || report.classification === 'ineligible') return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
+    const contact = await db.recruiterContact.findFirst({ where: { userId: id, company: draft.job.company, email: recipient.toLowerCase(), source: 'listing_text' } });
+    const review = qualityReview(candidate, draft.job, draft, recipient, Boolean(contact), Boolean(resume));
+    await db.decisionEvent.create({ data: { jobId: draft.jobId, step: 'gmail_quality_guardian',
+      outcome: review.blocked ? 'blocked' : 'reviewed', detail: { checks: review.checks } } });
+    if (review.blocked) return res.status(422).json({ error: 'Application blocked. Check eligibility, restrictions, and promised attachments.' });
     const raw = makeMime({ recipient, subject: draft.subject, body: draft.body, messageId: draft.id, resume });
     const token = await accessToken(loadToken(connection.encryptedToken, id)).catch(() => null);
     if (!token) return res.status(502).json({ error: 'Reconnect Gmail. The draft remains approved.' });
@@ -277,11 +298,11 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const maxDaily = z.coerce.number().int().min(1).max(50).parse(process.env.GMAIL_DAILY_LIMIT ?? 5);
     const claim = await db.$transaction(async tx => {
       const attempts = await tx.application.count({ where: { job: { userId: id }, sentAt: { gte: midnight } } });
-      if (attempts >= maxDaily) return false;
+      if (attempts >= Math.min(maxDaily, candidate.dailyLimit ?? maxDaily)) return false;
       await tx.application.update({
         where: { id: draft.id, status: 'approved' },
         data: { status: 'sending', recipient, sentAt: new Date(), gmailMailbox: connection.mailbox,
-          attachmentName: resume?.filename, events: { create: { status: 'sending' } } },
+          attachmentName: resume?.filename, resumeId: resume?.id, channel: 'gmail', matchScore: review.report.score, events: { create: { status: 'sending' } } },
       });
       return true;
     }, { isolationLevel: 'Serializable' });
@@ -326,13 +347,22 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     }
     if (!evidence.delivered) return res.status(409).json({ error: 'The sent message is currently unverified' });
     const next = evidence.replyId ? 'recruiter_replied' : 'applied';
-    if (item.status === 'recruiter_replied' || item.status === next) return res.json({ status: item.status });
-    const updated = await db.application.update({
-      where: { id: item.id, status: item.status },
-      data: { status: next, gmailReplyId: evidence.replyId, events: { create: { status: next } } },
+    const mayAdvance = ['sending', 'delivery_uncertain', 'applied'].includes(item.status) && item.status !== next;
+    const newReply = Boolean(evidence.replyId && evidence.replyId !== item.gmailReplyId);
+    if (!mayAdvance && !newReply) return res.json({ status: item.status });
+    const updated = await db.$transaction(async tx => {
+      const record = await tx.application.update({
+        where: { id: item.id, status: item.status, gmailReplyId: item.gmailReplyId },
+        data: { status: mayAdvance ? next : item.status, gmailReplyId: evidence.replyId,
+          ...(mayAdvance ? { events: { create: { status: next } } } : {}) },
+      });
+      if (newReply) await tx.decisionEvent.create({ data: { jobId: item.jobId, step: 'email_monitoring', outcome: evidence.category ?? 'tracked_reply',
+        detail: { classification: 'Subject-only signal for candidate review', replyId: evidence.replyId } } });
+      return record;
     });
     return res.json(updated);
   }));
+
   app.get('/api/profile', wrap(async (_req, res) => res.json(await userProfile(owner(res).id))));
   app.put('/api/profile', wrap(async (req, res) => {
     const data = profileSchema.parse(req.body);
@@ -394,9 +424,24 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/jobs', wrap(async (_req, res) => res.json(await db.job.findMany({ where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' } }))));
   app.post('/api/jobs', wrap(async (req, res) => {
     const data = jobSchema.parse(req.body);
-    const fingerprint = digest(JSON.stringify([data.title, data.company, data.location, data.description].map(value => value.toLowerCase().replace(/\s+/g, ' '))));
+    const fingerprint = manualFingerprint(data);
     const job = await db.job.create({ data: { ...data, fingerprint, source: 'manual', userId: owner(res).id } });
     res.status(201).json(job);
+  }));
+  app.post('/api/jobs/csv', limitAuth, wrap(async (req, res) => {
+    const { csv } = z.object({ csv: z.string().min(1).max(300000) }).parse(req.body);
+    let rows: ReturnType<typeof parseListingCsv>;
+    try { rows = parseListingCsv(csv); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'CSV could not be parsed' }); }
+    const rejected: number[] = [];
+    const data = rows.flatMap((row, index) => {
+      const input = jobSchema.safeParse({ ...row, location: row.location || undefined, url: row.url || undefined });
+      if (!input.success) { rejected.push(index + 1); return []; }
+      return [{ ...input.data, userId: owner(res).id, source: 'csv',
+        fingerprint: manualFingerprint(input.data) }];
+    });
+    const result = await db.job.createMany({ data, skipDuplicates: true });
+    return res.status(201).json({ imported: result.count, duplicates: data.length - result.count, rejected });
   }));
   app.post('/api/jobs/board', limitAuth, wrap(async (req, res) => {
     const input = boardInput.parse(req.body);
@@ -412,23 +457,30 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/automation', wrap(async (_req, res) => res.json(await db.discoverySchedule.findMany({
     where: { userId: owner(res).id }, include: { runs: { take: 10, orderBy: { createdAt: 'desc' } } },
   }))));
+  app.get('/api/automation/:id/preview', wrap(async (req, res) => {
+    const schedule = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    res.json({ scheduleId: schedule.id, source: schedule.provider, board: schedule.board, nextRun: nextDiscovery(schedule),
+      prepareDrafts: schedule.prepareDrafts, maximumDraftsPerRun: schedule.prepareDrafts ? 5 : 0, imports: 25, sends: 0 });
+  }));
   app.post('/api/automation', limitAuth, wrap(async (req, res) => {
     if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
-    const data = boardInput.extend({ hours: z.number().int().min(1).max(168) }).parse(req.body);
-    const schedule = await db.discoverySchedule.create({ data: { ...data, userId: owner(res).id, nextRun: new Date(Date.now() + data.hours * 3_600_000) } });
+    const data = boardInput.extend(scheduling.shape).parse(req.body);
+    const schedule = await db.discoverySchedule.create({ data: { ...data, userId: owner(res).id, nextRun: nextDiscovery(data) } });
     return res.status(201).json(schedule);
   }));
   app.patch('/api/automation/:id', wrap(async (req, res) => {
-    const { enabled, hours } = z.object({ enabled: z.boolean(), hours: z.number().int().min(1).max(168) }).parse(req.body);
-    const entry = await db.discoverySchedule.update({
-      where: { id: String(req.params.id), userId: owner(res).id },
-      data: { enabled, hours, nextRun: new Date(Date.now() + hours * 3_600_000) },
-    });
+    const changes = scheduling.partial().extend({ enabled: z.boolean().optional(), stopped: z.boolean().optional() }).parse(req.body);
+    const where = { id: String(req.params.id), userId: owner(res).id };
+    const current = await db.discoverySchedule.findFirstOrThrow({ where });
+    const settings = { ...current, ...changes };
+    if (settings.enabled && settings.stopped) return res.status(400).json({ error: 'Start a stopped schedule before enabling it' });
+    const entry = await db.discoverySchedule.update({ where, data: { ...changes, nextRun: nextDiscovery(settings) } });
     res.json(entry);
   }));
   app.post('/api/automation/:id/run', limitAuth, wrap(async (req, res) => {
     if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
-    const { id } = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    const { id, stopped } = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    if (stopped) return res.status(409).json({ error: 'Start this schedule before running it' });
     await discovery.queue.add('import', { scheduleId: id }, {
       jobId: `${id}-manual-${Math.floor(Date.now() / 60_000)}`, attempts: 3,
       backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100,
@@ -456,15 +508,23 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
         id: job.id, title: job.title, company: job.company, score: report.score,
         classification: report.classification, blocked: report.risk.blocked,
         keywords: report.skills, risk: report.risk, createdAt: job.createdAt,
+        rank: report.score + Math.max(0, 10 - Math.floor((Date.now() - job.createdAt.getTime()) / 86400000))
+          + (job.url ? 3 : 0) - (report.risk.level === 'caution' ? 10 : 0),
+        rankingEvidence: [`Eligibility score ${report.score}`, job.url ? 'Listing link available' : 'No listing link',
+          report.risk.level === 'caution' ? 'Caution penalty' : 'No caution penalty',
+          'Recent imports receive up to 10 points. Import date can differ from posting date.'],
       };
     }).sort((left, right) => Number(left.blocked) - Number(right.blocked)
       || Number(left.classification === 'ineligible') - Number(right.classification === 'ineligible')
-      || right.score - left.score || right.createdAt.getTime() - left.createdAt.getTime());
+      || right.rank - left.rank || right.createdAt.getTime() - left.createdAt.getTime());
     res.json({ skills: candidate.skills, opportunities });
   }));
   app.post('/api/jobs/:id/analyze', wrap(async (req, res) => {
     const [job, candidate] = await Promise.all([userJob(res, String(req.params.id)), userProfile(owner(res).id)]);
-    res.json(assess(candidate, job));
+    const report = assess(candidate, job);
+    await db.decisionEvent.create({ data: { jobId: job.id, step: 'eligibility_and_risk', outcome: report.classification,
+      detail: { score: report.score, checks: report.checks, skills: report.skills, risk: report.risk } } });
+    res.json(report);
   }));
 
   app.get('/api/jobs/:id/interview', wrap(async (req, res) => {
@@ -499,11 +559,18 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.post('/api/applications', wrap(async (req, res) => {
     const { jobId } = z.object({ jobId: z.string().uuid() }).parse(req.body);
     const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(owner(res).id)]);
-    const report = assess(candidate, job);
-    if (report.risk.blocked || report.classification === 'ineligible') return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
-    const skills = report.skills.map(item => item.skill).join(', ');
-    const body = `Hello ${job.company} hiring team,\n\nI would like to apply for the ${job.title} position.${skills ? ` My skills include ${skills}.` : ''}\n\nThank you for considering my application.\n\n${candidate.name}`;
-    const item = await db.application.create({ data: { jobId, subject: `Application for ${job.title}`, body, events: { create: { status: 'awaiting_approval' } } } });
+    const { subject, body, report } = prepareDraft(candidate, job);
+    if (report.risk.blocked || report.classification === 'ineligible') {
+      await db.decisionEvent.create({ data: { jobId, step: 'application_guardian', outcome: 'blocked',
+        detail: { classification: report.classification, risk: report.risk } } });
+      return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
+    }
+    const item = await db.$transaction(async tx => {
+      const created = await tx.application.create({ data: { jobId, subject, body, matchScore: report.score, events: { create: { status: 'awaiting_approval' } } } });
+      await tx.decisionEvent.create({ data: { jobId, step: 'draft_preparation', outcome: 'awaiting_approval',
+        detail: { score: report.score, channel: job.url ? 'browser_handoff_or_email' : 'email' } } });
+      return created;
+    });
     return res.status(201).json(item);
   }));
   app.patch('/api/applications/:id/draft', wrap(async (req, res) => {
@@ -537,6 +604,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     return res.json(result);
   }));
 
+  app.use('/api', workspaceFeatures(db, userProfile, limitAuth));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Route not found' }));
   if (process.env.SERVE_WEB === 'true') {
     const web = resolve('apps/web/dist');

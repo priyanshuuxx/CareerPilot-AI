@@ -40,3 +40,24 @@ Open **Integrations** and connect Gmail. Test using a controlled recipient only 
 ## Release gate
 
 CI config includes lint, typecheck, database and Redis tests, production build, and Chromium. Compose database and cache containers reached healthy status locally on alternate loopback ports. The application image build was interrupted while Docker Hub was still downloading its base layers. Validate the image, backup restore, OAuth consent and scopes, and TLS behavior in the deployment environment before processing real candidate data.
+
+## Browser-assisted preview
+
+Approve a draft, open **Prepare browser handoff**, and download the form plan. Keep the file private because it contains candidate information. Use copy and paste on unsupported sites. On a site that permits assistance, use the local preview helper:
+
+```sh
+PLAYWRIGHT_CHROME_CHANNEL=chrome node scripts/assist-application.mjs /path/to/careerpilot-handoff.json https://permitted-company.example
+```
+
+The helper requires separate authorization for the exact origin. It opens an isolated page, blocks write requests and off-origin navigation, pauses on detected sign-in or verification challenges, and fills only recognized, editable text fields. Complete legal declarations, attachments, and the final submission yourself on the official site. Record a confirmation reference in the tracker only when you have one. A candidate-reported submission remains distinct from Gmail-verified and simulated submissions.
+
+## Provider credentials
+
+Configure values in the server secret store. In a private local workspace, use the ignored `.env` file. Do not add these values to frontend variables or paste them into chat.
+
+| Provider | Required | Live verification |
+| --- | --- | --- |
+| OpenAI | `OPENAI_API_KEY` from a project authorized to use the Responses API and `OPENAI_MODEL` with Structured Outputs support | Execute one authorized test for each task using synthetic evidence. Optional `OPENAI_INPUT_USD_PER_MILLION` and `OPENAI_OUTPUT_USD_PER_MILLION` provide cost estimates |
+| Gmail | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, exact `GMAIL_REDIRECT_URI`, and a generated `GMAIL_TOKEN_KEY` | Enable Gmail API, add the test Google account to the OAuth consent configuration, then authorize that account in the browser. A separate explicit authorization and a controlled recipient are required for a live test email |
+
+Use **Integrations → Check provider configuration** to verify presence of configuration. This action makes no external calls and reports configuration separately from evidence of live provider success.

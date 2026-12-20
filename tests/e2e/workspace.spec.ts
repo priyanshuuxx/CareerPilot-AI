@@ -33,7 +33,7 @@ test('demo application workflow and accessibility on desktop and mobile', async 
     await page.getByRole('button', { name: 'Approve draft' }).click();
     await page.getByRole('button', { name: 'Simulate submission' }).click();
     await page.getByRole('button', { name: 'Simulate recruiter reply' }).click();
-    await expect(page.getByText('Simulated reply', { exact: true })).toBeVisible();
+    await expect(page.getByRole('article').getByText('Simulated reply', { exact: true })).toBeVisible();
 
     const exported = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV' }).click();
@@ -41,7 +41,7 @@ test('demo application workflow and accessibility on desktop and mobile', async 
     await page.getByRole('button', { name: 'Analytics', exact: true }).click();
     await expect(page.getByRole('table')).toBeVisible();
     await page.getByRole('button', { name: 'Intelligence', exact: true }).click();
-    await page.getByRole('button', { name: 'React', exact: true }).click();
+    await page.getByLabel('Skill nodes').getByRole('button', { name: 'React', exact: true }).click();
     await expect(page.getByRole('heading', { name: /Frontend Engineering Intern/ })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });

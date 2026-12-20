@@ -2,6 +2,9 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { Queue, Worker, type ConnectionOptions } from 'bullmq';
 import { digest } from './auth.js';
 import { getBoard } from './sources.js';
+import { prepareDraft } from './quality.js';
+import { nextDiscovery } from './scheduling.js';
+import type { Candidate } from './assessment.js';
 
 type Run = { scheduleId: string; due?: string };
 type Work = Run | Record<string, never>;
@@ -21,8 +24,8 @@ export async function importBoard(
       description: description.trim().slice(0, 30000), url: url.length <= 2000 ? url : undefined,
       company: input.company, userId, source: input.provider, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
   });
-  const result = await db.job.createMany({ data: records, skipDuplicates: true });
-  return { imported: result.count, duplicates: records.length - result.count, skipped: candidates.length - records.length };
+  const jobs = await db.job.createManyAndReturn({ data: records, skipDuplicates: true });
+  return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };
 }
 
 export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJobs = getBoard, queueName = 'careerpilot-discovery') {
@@ -31,7 +34,7 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
   const worker = new Worker<Work, void, string>(queueName, async job => {
     if (job.name === 'tick') {
       const schedules = await db.discoverySchedule.findMany({
-        where: { enabled: true, nextRun: { lte: new Date() } }, take: 50, orderBy: { nextRun: 'asc' },
+        where: { enabled: true, stopped: false, nextRun: { lte: new Date() } }, take: 50, orderBy: { nextRun: 'asc' },
       });
       await queue.addBulk(schedules.map(schedule => ({
         name: 'import', data: { scheduleId: schedule.id, due: schedule.nextRun.toISOString() },
@@ -44,7 +47,7 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
     const run = job.data as Run;
     const id = job.id;
     const schedule = await db.discoverySchedule.findUnique({ where: { id: run.scheduleId } });
-    if (!schedule) return;
+    if (!schedule || schedule.stopped) return;
     if (run.due && (!schedule.enabled || schedule.nextRun.toISOString() !== run.due)) return;
     const existing = await db.discoveryRun.findUnique({ where: { id } });
     if (existing?.status === 'completed') return;
@@ -57,10 +60,15 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
       const provider = schedule.provider === 'greenhouse' ? 'greenhouse' : 'lever';
       const candidates = await fetchJobs({ ...schedule, provider });
       await db.$transaction(async tx => {
+        const current = await tx.discoverySchedule.findUnique({ where: { id: schedule.id } });
+        if (!current || current.stopped) {
+          await tx.discoveryRun.updateMany({ where: { id }, data: { status: 'cancelled' } });
+          return;
+        }
         if (run.due) {
           const updated = await tx.discoverySchedule.updateMany({
-            where: { id: schedule.id, enabled: true, nextRun: new Date(run.due) },
-            data: { nextRun: new Date(Date.now() + schedule.hours * 3_600_000) },
+            where: { id: schedule.id, enabled: true, stopped: false, nextRun: new Date(run.due) },
+            data: { nextRun: nextDiscovery(schedule) },
           });
           if (!updated.count) {
             await tx.discoveryRun.update({ where: { id }, data: { status: 'cancelled' } });
@@ -68,16 +76,29 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
           }
         }
         const result = await importBoard(tx, { ...schedule, provider }, schedule.userId, async () => candidates);
-        await tx.discoveryRun.update({ where: { id }, data: { status: 'completed', imported: result.imported } });
+        let prepared = 0;
+        if (current.prepareDrafts) {
+          const profile = await tx.profile.findUnique({ where: { userId: schedule.userId } });
+          const candidate = profile?.data as unknown as Candidate | undefined;
+          if (candidate) for (const job of result.jobs) {
+            if (prepared >= 5) break;
+            const { report, subject, body } = prepareDraft(candidate, job);
+            if (report.classification !== 'potentially_eligible' || report.risk.blocked) continue;
+            await tx.application.create({ data: { jobId: job.id, subject, body, matchScore: report.score,
+              events: { create: { status: 'awaiting_approval', source: 'automation' } } } });
+            prepared++;
+          }
+        }
+        await tx.discoveryRun.update({ where: { id }, data: { status: 'completed', imported: result.imported, prepared, error: null } });
       });
     } catch (error) {
       const terminal = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       await db.$transaction(async tx => {
-        await tx.discoveryRun.updateMany({ where: { id }, data: { status: terminal ? 'failed' : 'retrying' } });
+        await tx.discoveryRun.updateMany({ where: { id }, data: { status: terminal ? 'failed' : 'retrying', error: 'Job board unavailable or the run could not be saved.' } });
         if (terminal && run.due) {
           await tx.discoverySchedule.updateMany({
             where: { id: schedule.id, nextRun: new Date(run.due), enabled: true },
-            data: { nextRun: new Date(Date.now() + schedule.hours * 3_600_000) },
+            data: { nextRun: nextDiscovery(schedule) },
           });
         }
       });
