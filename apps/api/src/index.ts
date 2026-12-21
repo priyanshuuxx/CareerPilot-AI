@@ -18,6 +18,7 @@ import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
 import { boardInput, normalizeManualBoardListing } from './sources.js';
 import { purgeExpiredAuditLogs } from './retention.js';
+import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
 import {
@@ -102,6 +103,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     for (const [key, window] of authAttempts) if (window.until <= now) authAttempts.delete(key);
     const key = req.ip ?? 'unknown';
     const window = authAttempts.get(key) ?? { count: 0, until: now + 60000 };
+    res.set('RateLimit-Limit', '20');
+    res.set('RateLimit-Remaining', String(Math.max(0, 20 - window.count)));
     if (window.count >= 20) return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000))).status(429).json({ error: 'Try again in a minute' });
     window.count++;
     authAttempts.set(key, window);
@@ -114,6 +117,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     for (const [key, window] of mutationAttempts) if (window.until <= now) mutationAttempts.delete(key);
     const key = req.ip ?? 'unknown';
     const window = mutationAttempts.get(key) ?? { count: 0, until: now + 60_000 };
+    res.set('RateLimit-Limit', '120');
+    res.set('RateLimit-Remaining', String(Math.max(0, 120 - window.count)));
     if (window.count >= 120) {
       return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000)))
         .status(429).json({ error: 'Too many write requests. Try again shortly.' });
@@ -344,8 +349,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     if (draft.status !== 'approved') return res.status(409).json({ error: 'Only an approved draft can be sent' });
     const contact = await db.recruiterContact.findFirst({ where: { userId: id, company: draft.job.company, email: recipient.toLowerCase(), source: 'listing_text' } });
     const policy = await db.automationPolicy.findUnique({ where: { userId: id } });
-    const allowedChannels = Array.isArray(policy?.allowedChannels) ? policy.allowedChannels : [];
-    if (policy && allowedChannels.length > 0 && !allowedChannels.includes('gmail')) return res.status(403).json({ error: 'Gmail is not enabled by the automation policy' });
+    if (!policyAllowsChannel(policy, 'gmail')) return res.status(403).json({ error: 'Gmail is not enabled by the automation policy' });
     const review = qualityReview(candidate, draft.job, draft, recipient, Boolean(contact), Boolean(resume));
     await db.decisionEvent.create({ data: { jobId: draft.jobId, step: 'gmail_quality_guardian',
       outcome: review.blocked ? 'blocked' : 'reviewed', detail: { checks: review.checks } } });
@@ -377,13 +381,14 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       if (!evidence.delivered) throw Error('Sent message is not visible in Gmail');
       const result = await db.application.update({
         where: { id: draft.id, status: 'sending' },
-        data: { status: 'applied', events: { create: { status: 'applied' } } },
+        data: { status: 'applied', actionEvidence: { authorization: 'candidate_approved', delivery: 'gmail_thread_verified', gmailMessageId: accepted.id, gmailThreadId: accepted.threadId, verifiedAt: new Date().toISOString() }, events: { create: { status: 'applied', note: 'Gmail thread delivery verified' } } },
       });
+      await db.auditLog.create({ data: { userId: id, action: 'application.gmail_verified', entity: 'application', entityId: draft.id, detail: { gmailMessageId: accepted.id, gmailThreadId: accepted.threadId } } });
       return res.json(result);
     } catch {
       await db.application.update({
         where: { id: draft.id, status: 'sending' },
-        data: { status: 'delivery_uncertain', events: { create: { status: 'delivery_uncertain' } } },
+        data: { status: 'delivery_uncertain', actionEvidence: { authorization: 'candidate_approved', delivery: 'unverified', recordedAt: new Date().toISOString() }, events: { create: { status: 'delivery_uncertain', note: 'Gmail delivery requires candidate review' } } },
       });
       return res.status(502).json({ error: 'Gmail delivery could not be verified. Check Sent mail before taking further action.' });
     }
@@ -715,7 +720,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
     }
     const policy = await db.automationPolicy.findUnique({ where: { userId: owner(res).id } });
-    const autoApproved = Boolean(policy?.autoApprove && (policy.allowedChannels as string[]).some(channel => channel === 'gmail' || channel === 'browser_handoff'));
+    const autoApproved = policyCanAutoApprove(policy);
     const initialStatus = autoApproved ? 'approved' : 'awaiting_approval';
     const item = await db.$transaction(async tx => {
       const created = await tx.application.create({ data: { jobId, subject, body, formAnswers, matchScore: report.score, policyDecision: { autoApproved, policyId: policy?.userId ?? null }, events: { create: { status: initialStatus } }, ...(autoApproved ? { approvals: { create: { action: 'auto_approve', actor: 'automation_policy', detail: { reason: 'Candidate-configured policy', channel: policy?.allowedChannels } } } } : {}) } });
