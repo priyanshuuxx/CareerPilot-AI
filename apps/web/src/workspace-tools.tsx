@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Button, Card, Stack } from './ui-primitives';
 
 export type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Action = (action: () => Promise<void>) => Promise<void>;
@@ -489,14 +490,14 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
   return <section className="form">
     <h2>Tracked correspondence</h2>
     <p>This workspace shows application threads and reply evidence. It reads no message bodies.</p>
-    <button className="secondary" disabled={busy} onClick={() => void perform(async () => { await load(); setMessage('Email workspace refreshed.'); })}>Refresh email workspace</button>
+    <Button className="secondary" disabled={busy} onClick={() => void perform(async () => { await load(); setMessage('Email workspace refreshed.'); })}>Refresh email workspace</Button>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {!data && !error && <div className="loading-skeleton" role="status" aria-label="Loading tracked correspondence"><span /><span /><span /></div>}
     {data && data.entries.length > 0 && <label>Search tracked correspondence<input aria-label="Search tracked correspondence" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Role, company or recipient" /></label>}
     {data?.entries.length === 0 && <p role="status">{data.demo ? 'Simulate a recruiter reply in Applications to see it here.' : 'Send an approved Gmail application to track its thread here.'}</p>}
     {data && data.entries.length > 0 && data.entries.filter(item => `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())).length === 0 && <p role="status">No tracked correspondence matches this search.</p>}
-    {data?.entries.filter(item => `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())).map(item => <article className="evidence-card" key={item.id}>
+    <Stack>{data?.entries.filter(item => `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())).map(item => <Card key={item.id}>
       <h3>{item.job.title} · {item.job.company}</h3>
       <p>{data.demo ? 'Synthetic recruiter correspondence' : item.gmailReplyId ? 'Tracked reply detected' : 'Gmail thread tracked'} · {label(item.status)}</p>
       {item.recipient && <p>Recipient {item.recipient}</p>}
@@ -504,6 +505,6 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
       {item.gmailThreadId && <button className="secondary" disabled={busy} aria-label={`Check tracked reply for ${item.job.title}`} onClick={() => void perform(async () => {
         await api(`/applications/${item.id}/gmail/sync`, 'POST'); await load(); setMessage('Tracked reply checked.');
       })}>Check tracked reply</button>}
-    </article>)}
+    </Card>)}</Stack>
   </section>;
 }
