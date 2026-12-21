@@ -39,8 +39,10 @@ function plainText(html: string) {
     .replace(/<[^>]*>/g, '').replace(/\n{2,}/g, '\n').trim();
 }
 
-async function fetchBoard(url: string, fetcher: typeof fetch) {
-  const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+async function fetchBoard(url: string, fetcher: typeof fetch, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const response = await fetcher(url, { redirect: 'error', signal: combined });
   if (!response.ok || !response.body) throw Error('The provider did not return a job list');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -76,12 +78,12 @@ export type SourceListing = {
   sourcePostedAt?: Date; sourceUpdatedAt?: Date;
 };
 
-export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetch): Promise<SourceListing[]> {
+export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetch, signal?: AbortSignal): Promise<SourceListing[]> {
   const { provider, board } = boardInput.parse(input);
   const url = provider === 'greenhouse'
     ? `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`
     : `https://api.lever.co/v0/postings/${board}?mode=json&limit=25`;
-  const payload = await fetchBoard(url, fetcher);
+  const payload = await fetchBoard(url, fetcher, signal);
   if (provider === 'greenhouse') {
     return greenhouse.parse(payload).jobs.slice(0, 25).map(job => ({
       externalId: String(job.id), title: job.title, url: job.absolute_url,

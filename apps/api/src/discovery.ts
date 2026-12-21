@@ -56,9 +56,10 @@ export async function importBoard(
   return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };
 }
 
-export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJobs = getBoard, queueName = 'careerpilot-discovery') {
+export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJobs: typeof getBoard = getBoard, queueName = 'careerpilot-discovery') {
   const connection: ConnectionOptions = { url: redisUrl, connectTimeout: 3000, maxRetriesPerRequest: null };
   const queue = new Queue<Work, void, string>(queueName, { connection });
+  const activeControllers = new Map<string, AbortController>();
   const worker = new Worker<Work, void, string>(queueName, async job => {
     if (job.name === 'tick') {
       const schedules = await db.discoverySchedule.findMany({
@@ -85,15 +86,17 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
     });
     const execution = await db.agentExecution.create({ data: {
       userId: schedule.userId, agent: 'discovery', action: 'import_board', status: 'running',
-      metadata: { scheduleId: schedule.id, provider: schedule.provider, board: schedule.board },
+      metadata: { scheduleId: schedule.id, runId: id, provider: schedule.provider, board: schedule.board },
     } });
     const finishExecution = async (status: string, error?: string) => db.agentExecution.update({
       where: { id: execution.id }, data: { status, error, finishedAt: new Date(), durationMs: Date.now() - execution.startedAt.getTime() },
     });
+    const controller = new AbortController();
+    activeControllers.set(id, controller);
     try {
       // Fetch before starting the database transaction so the remote request holds no locks.
       const provider = schedule.provider === 'greenhouse' ? 'greenhouse' : 'lever';
-      const candidates = await fetchJobs({ ...schedule, provider });
+      const candidates = await fetchJobs({ ...schedule, provider }, fetch, controller.signal);
       await db.$transaction(async tx => {
         const current = await tx.discoverySchedule.findUnique({ where: { id: schedule.id } });
         if (!current || current.stopped) {
@@ -128,6 +131,11 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
       });
       await finishExecution('completed');
     } catch (error) {
+      if (controller.signal.aborted) {
+        await db.discoveryRun.updateMany({ where: { id }, data: { status: 'cancelled', error: 'Cancelled by candidate.' } });
+        await finishExecution('cancelled', 'Cancelled by candidate.');
+        return;
+      }
       const terminal = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       await db.$transaction(async tx => {
         await tx.discoveryRun.updateMany({ where: { id }, data: { status: terminal ? 'failed' : 'retrying', error: 'Job board unavailable or the run could not be saved.' } });
@@ -140,6 +148,8 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
       });
       await finishExecution('failed', error instanceof Error ? error.message.slice(0, 500) : 'Discovery failed');
       throw error;
+    } finally {
+      activeControllers.delete(id);
     }
   }, { connection, concurrency: 2 });
   const logQueueError = (error: Error) => console.error(JSON.stringify({ event: 'discovery_queue_error', type: error.name }));
@@ -160,5 +170,5 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
   } finally {
     clearTimeout(timer);
   }
-  return { queue, worker, close: async () => { await worker.close(); await queue.close(); } };
+  return { queue, worker, cancel: (runId: string) => activeControllers.get(runId)?.abort(), close: async () => { for (const controller of activeControllers.values()) controller.abort(); await worker.close(); await queue.close(); } };
 }

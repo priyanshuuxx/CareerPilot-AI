@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeManualBoardListing } from './sources.js';
+import { getBoard, normalizeManualBoardListing } from './sources.js';
 
 describe('permission-safe named board adapters', () => {
   it('normalizes a user-pasted listing while preserving source attribution', () => {
@@ -10,5 +10,16 @@ describe('permission-safe named board adapters', () => {
 
   it('rejects malformed or unsupported board input', () => {
     expect(() => normalizeManualBoardListing({ provider: 'unknown' as never, title: 'x', company: 'y', description: 'too short', url: 'not-url' })).toThrow();
+  });
+
+  it('propagates cancellation to provider fetches', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetcher = async (_url: string, init?: RequestInit) => {
+      expect(init?.signal?.aborted).toBe(true);
+      throw new DOMException('Aborted', 'AbortError');
+    };
+    await expect(getBoard({ provider: 'greenhouse', board: 'fixture', company: 'Example' }, fetcher, controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
   });
 });

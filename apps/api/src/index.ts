@@ -556,6 +556,10 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/automation', wrap(async (_req, res) => res.json(await db.discoverySchedule.findMany({
     where: { userId: owner(res).id }, include: { runs: { take: 10, orderBy: { createdAt: 'desc' } } },
   }))));
+  app.get('/api/automation/executions', wrap(async (req, res) => {
+    const limit = z.coerce.number().int().min(1).max(100).default(50).parse(req.query.limit);
+    return res.json(await db.agentExecution.findMany({ where: { userId: owner(res).id }, orderBy: { startedAt: 'desc' }, take: limit }));
+  }));
   app.get('/api/automation/:id/preview', wrap(async (req, res) => {
     const schedule = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
     res.json({ scheduleId: schedule.id, source: schedule.provider, board: schedule.board, nextRun: nextDiscovery(schedule),
@@ -597,6 +601,19 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       jobId: retryId, attempts: 3, backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100,
     });
     return res.status(202).json({ queued: true, retryOf: run.id });
+  }));
+  app.post('/api/automation/:id/cancel/:runId', limitAuth, wrap(async (req, res) => {
+    if (!discovery) return res.status(503).json({ error: 'Redis scheduling is unavailable' });
+    const schedule = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    const run = await db.discoveryRun.findFirstOrThrow({ where: { id: String(req.params.runId), scheduleId: schedule.id } });
+    if (['completed', 'failed', 'cancelled'].includes(run.status)) return res.status(409).json({ error: 'This run is already terminal' });
+    discovery.cancel(run.id);
+    const queued = await discovery.queue.getJob(run.id);
+    if (queued) await queued.remove().catch(() => {});
+    await db.discoveryRun.update({ where: { id: run.id }, data: { status: 'cancelled', error: 'Cancelled by candidate.' } });
+    await db.agentExecution.updateMany({ where: { userId: owner(res).id, status: 'running', metadata: { path: ['runId'], equals: run.id } }, data: { status: 'cancelled', error: 'Cancelled by candidate.', finishedAt: new Date() } });
+    await db.auditLog.create({ data: { userId: owner(res).id, action: 'automation.cancelled', entity: 'discovery_run', entityId: run.id, detail: { scheduleId: schedule.id } } });
+    return res.json({ cancelled: true, runId: run.id });
   }));
   app.delete('/api/automation/:id', wrap(async (req, res) => {
     await db.discoverySchedule.delete({ where: { id: String(req.params.id), userId: owner(res).id } });
