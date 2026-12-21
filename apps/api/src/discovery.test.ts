@@ -1,10 +1,19 @@
 import { PrismaClient } from '@prisma/client';
 import { QueueEvents } from 'bullmq';
 import { expect, it } from 'vitest';
-import { startDiscovery } from './discovery.js';
+import { startDiscovery, withdrawnListingKeys } from './discovery.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
+
+it('identifies absent source listings as withdrawn without touching existing withdrawn rows', () => {
+  expect(withdrawnListingKeys([
+    { listingKey: 'greenhouse:board:1', withdrawnAt: null },
+    { listingKey: 'greenhouse:board:2', withdrawnAt: new Date() },
+    { listingKey: null, withdrawnAt: null },
+  ], new Set(['greenhouse:board:1']))).toEqual([]);
+  expect(withdrawnListingKeys([{ listingKey: 'greenhouse:board:2', withdrawnAt: null }], new Set())).toEqual(['greenhouse:board:2']);
+});
 
 it.skipIf(!databaseUrl || !redisUrl)('retries failed ingestion and persists scheduled imports exactly once', async () => {
   const db = new PrismaClient({ datasourceUrl: databaseUrl! });
