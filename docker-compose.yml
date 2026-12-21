@@ -24,7 +24,9 @@ services:
       retries: 10
   worker:
     profiles: ["worker"]
-    build: .
+    build:
+      context: .
+      network: host
     command: ["node", "--env-file-if-exists=.env", "apps/api/dist/worker.js"]
     environment:
       DATABASE_URL: postgresql://careerpilot:careerpilot_dev@postgres:5432/careerpilot
