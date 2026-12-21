@@ -1,4 +1,4 @@
-import { annualizedCompensation, parseCompensation } from './compensation.js';
+import { annualizedCompensation, convertAnnualized, parseCompensation } from './compensation.js';
 
 export interface Candidate {
   name: string;
@@ -77,6 +77,25 @@ function degreeTerms(evidence: string) {
   return [...new Set(terms.map(normalizedDegree))];
 }
 
+function degreeEquivalent(candidate: string, required: string) {
+  if (candidate === required || candidate.includes(required) || required.includes(candidate)) return true;
+  const groups = [
+    new Set(['btech', 'be', 'bachelor', 'bachelor degree']),
+    new Set(['bsc', 'bachelor science']),
+    new Set(['mtech', 'master', 'master degree']),
+    new Set(['msc', 'master science']),
+  ];
+  return groups.some(group => group.has(candidate) && group.has(required));
+}
+
+function skillMatches(candidate: string, required: string) {
+  const normalize = (value: string) => value.toLowerCase().replace(/[.\s-]/g, '');
+  const aliases: Record<string, string> = { javascript: 'js', typescript: 'ts', reactjs: 'react', nodejs: 'node' };
+  const left = aliases[normalize(candidate)] ?? normalize(candidate);
+  const right = aliases[normalize(required)] ?? normalize(required);
+  return left === right;
+}
+
 function applicationDeadline(clauses: string[]) {
   const dates = clauses.flatMap(evidence => {
     const match = evidence.match(/\b(?:(original|extended|updated|revised|new)\s+)?(?:applications? close|application deadline)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i);
@@ -138,8 +157,10 @@ export function assess(profile: Candidate, job: Vacancy) {
     if (degree.length && /\b(?:degree|qualification|graduate|education)\b/i.test(evidence)
       && /\b(?:required|mandatory|must have|minimum)\b/i.test(evidence)) {
       const candidateDegree = profile.degree ? normalizedDegree(profile.degree) : undefined;
+      const candidateDegreeTerms = profile.degree ? degreeTerms(profile.degree) : [];
       const equivalent = /\b(?:or|and) equivalent\b/i.test(evidence);
-      const matches = candidateDegree && degree.some(term => candidateDegree.includes(term) || term.includes(candidateDegree));
+      const matches = candidateDegree && degree.some(term => candidateDegreeTerms.some(candidateTerm => degreeEquivalent(candidateTerm, term)
+        || candidateDegree.includes(term) || term.includes(candidateDegree)));
       checks.push({ evidence,
         explanation: `Required degree ${degree.join(' or ')}. Candidate degree ${profile.degree ?? 'unprovided'}.`,
         result: candidateDegree === undefined || (!matches && equivalent) ? 'unknown' : matches ? 'pass' : 'fail' });
@@ -176,8 +197,8 @@ export function assess(profile: Candidate, job: Vacancy) {
   const interest = profile.roles?.split(/[,;]/).some(role => role.trim().length >= 3 && 'title' in job && String(job.title).toLowerCase().includes(role.trim().toLowerCase()));
   const requiredSkills = explicitSkillTerms(job.description);
   const skillGroups = requiredSkillGroups(job.description);
-  const matchedRequirements = requiredSkills.filter(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase()));
-  const matchedGroups = skillGroups.filter(group => group.some(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase())));
+  const matchedRequirements = requiredSkills.filter(item => profile.skills.some(skill => skillMatches(skill, item)));
+  const matchedGroups = skillGroups.filter(group => group.some(item => profile.skills.some(skill => skillMatches(skill, item))));
   const effectiveMissingSkills = requiredSkills.filter(item => {
     const group = skillGroups.find(candidate => candidate.includes(item));
     return group ? !matchedGroups.some(matched => matched === group) : !matchedRequirements.includes(item);
@@ -189,8 +210,10 @@ export function assess(profile: Candidate, job: Vacancy) {
   const postedPay = listingCompensation(clauses);
   const annualMinimum = annualizedCompensation(minimum);
   const annualPosted = annualizedCompensation(postedPay);
-  const payComparable = annualMinimum && annualPosted && annualMinimum.currency === annualPosted.currency;
-  const payDecision = payComparable ? annualPosted.low >= annualMinimum.low ? 'meets_minimum' : annualPosted.high >= annualMinimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
+  const comparableMinimum = convertAnnualized(annualMinimum);
+  const comparablePosted = convertAnnualized(annualPosted);
+  const payComparable = comparableMinimum && comparablePosted && comparableMinimum.currency === comparablePosted.currency;
+  const payDecision = payComparable ? comparablePosted.low >= comparableMinimum.low ? 'meets_minimum' : comparablePosted.high >= comparableMinimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
   const breakdown = [
     { factor: 'Skills', points: requiredSkills.length ? Math.round(35 * matchedRequirements.length / requiredSkills.length) : Math.min(35, skills.length * 10), max: 35 },
     { factor: 'Education and graduation', points: education.length && education.every(check => check.result === 'pass') ? 20 : 0, max: 20 },

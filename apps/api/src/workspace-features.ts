@@ -228,6 +228,11 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
               task === 'resume' ? 'Highlight only profile skills with evidence in the selected resume.' : 'Prioritize one recurring job requirement and build a small project that demonstrates it.',
           evidence: [evidence[0], evidence.at(-1)!],
         }], inputTokens: undefined, outputTokens: undefined,
+        // Synthetic demonstrations still expose a replayable, low-level
+        // deterministic step; this keeps the trace honest without pretending
+        // that a model or external provider ran.
+        toolTrace: [{ tool: 'deterministic_career_analysis', input: { task, jobId: job.id },
+          outputIds: evidence.map(item => item.id), outputCount: evidence.length, durationMs: Date.now() - started }],
       } : await withAgentTimeout(runGroundedAi(task, evidence), runtime.timeoutMs);
       const source = account.demo ? 'synthetic' : 'openai';
       const estimatedCostUsd = account.demo ? undefined : (estimateCost(result.inputTokens, result.outputTokens) ?? undefined);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annualizedCompensation, parseCompensation } from './compensation.js';
+import { annualizedCompensation, convertAnnualized, parseCompensation } from './compensation.js';
 
 describe('compensation normalization', () => {
   it('parses and annualizes monthly ranges while preserving currency', () => {
@@ -20,5 +20,11 @@ describe('compensation normalization', () => {
   it('normalizes common Indian lakh-per-annum and rupee notation without inventing FX', () => {
     expect(annualizedCompensation(parseCompensation('6-8 LPA'))).toEqual({ currency: 'INR', low: 600000, high: 800000, period: 'year' });
     expect(annualizedCompensation(parseCompensation('₹45,000 per month'))).toEqual({ currency: 'INR', low: 540000, high: 540000, period: 'year' });
+  });
+
+  it('converts currencies only from an explicit operator-supplied table', () => {
+    const usd = annualizedCompensation(parseCompensation('USD 1,000/month'))!;
+    expect(convertAnnualized(usd)).toBeUndefined();
+    expect(convertAnnualized(usd, 'INR', JSON.stringify({ USD_INR: 80 }))).toMatchObject({ currency: 'INR', low: 960000, high: 960000 });
   });
 });

@@ -23,6 +23,14 @@ describe('adversarial career evaluation fixtures', () => {
     expect(report.checks.at(-1)?.result).toBe('unknown');
   });
 
+  it('accepts explicitly equivalent engineering degrees and conservative skill aliases', () => {
+    const report = assess({ ...profile, degree: 'B.E. Computer Engineering', skills: ['JS'] }, {
+      title: 'Engineer', company: 'Example', location: 'Remote', description: 'B.Tech or equivalent degree required. Required skills: JavaScript',
+    });
+    expect(report.checks.at(-1)?.result).toBe('pass');
+    expect(report.missingSkills).toEqual([]);
+  });
+
   it('rejects a fabricated academic claim in an otherwise matching draft', () => {
     const result = qualityReview(profile, { title: 'Engineer', company: 'Example', location: 'Remote', description: 'Required skills: React' }, { subject: 'Engineer application', body: 'I graduated with a CGPA of 9.9.' });
     expect(result.blocked).toBe(true);
@@ -34,5 +42,6 @@ describe('adversarial career evaluation fixtures', () => {
     expect(recruitmentRiskGrade(safe, false, false)).toBe('caution');
     const fee = assess(profile, { title: 'Engineer', company: 'Example', location: 'Remote', description: 'Application fee INR 500/month.' });
     expect(recruitmentRiskGrade(fee, true, true)).toBe('high-risk');
+    expect(recruitmentRiskGrade(safe, true, false)).toBe('unverified');
   });
 });
