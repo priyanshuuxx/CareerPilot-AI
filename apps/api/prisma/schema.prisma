@@ -29,6 +29,88 @@ model User {
   auditLogs     AuditLog[]
   agentExecutions AgentExecution[]
   automationPolicy AutomationPolicy?
+  education      Education[]
+  skills         Skill[]
+  experiences    Experience[]
+  projects       Project[]
+  companies      Company[]
+  jobSources     JobSource[]
+}
+
+model Education {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution String
+  degree String?
+  field String?
+  graduationYear Int?
+  grade String?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model Skill {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  normalizedName String
+  source String @default("profile")
+  createdAt DateTime @default(now())
+  @@unique([userId, normalizedName])
+  @@index([userId])
+}
+
+model Experience {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company String
+  title String
+  startDate DateTime?
+  endDate DateTime?
+  description String?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model Project {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  description String?
+  url String?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model Company {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  normalizedName String
+  domain String?
+  verificationState String @default("unknown")
+  createdAt DateTime @default(now())
+  @@unique([userId, normalizedName])
+  @@index([userId])
+}
+
+model JobSource {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider String
+  board String
+  feedUrl String?
+  authorized Boolean @default(false)
+  lastFetchedAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([userId, provider, board])
+  @@index([userId])
 }
 
 model Session {

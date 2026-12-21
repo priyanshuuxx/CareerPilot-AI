@@ -464,7 +464,13 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/profile', wrap(async (_req, res) => res.json(await userProfile(owner(res).id))));
   app.put('/api/profile', wrap(async (req, res) => {
     const data = profileSchema.parse(req.body);
-    await db.profile.update({ where: { userId: owner(res).id }, data: { data } });
+    const userId = owner(res).id;
+    await db.$transaction(async tx => {
+      await tx.profile.update({ where: { userId }, data: { data } });
+      const skills = [...new Map(data.skills.map(skill => skill.trim()).filter(Boolean).map(name => [name.toLowerCase(), name])).values()];
+      await tx.skill.deleteMany({ where: { userId } });
+      if (skills.length) await tx.skill.createMany({ data: skills.map(name => ({ userId, name, normalizedName: name.toLowerCase() })) });
+    });
     res.json(data);
   }));
 
