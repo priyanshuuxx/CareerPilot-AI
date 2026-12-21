@@ -82,6 +82,28 @@ describe.skipIf(!url)('PostgreSQL lifecycle', () => {
     } finally { await db.user.deleteMany({ where: { email } }); }
   });
 
+  it('deduplicates CSV rows against canonical ATS identities without aborting the batch', async () => {
+    const agent = request.agent(app);
+    const email = `${crypto.randomUUID()}@example.test`;
+    const listingUrl = 'https://boards.greenhouse.io/fixture/jobs/421';
+    await agent.post('/api/auth/register').send({ name: 'CSV Identity Fixture', email, password }).expect(201);
+    try {
+      await agent.post('/api/jobs').send({ title: 'Existing listing', company: 'Fixture Co', location: 'Remote',
+        description: 'Required skills: React and TypeScript.', url: `${listingUrl}?utm_source=manual` }).expect(201);
+      const csv = [
+        'title,company,location,description,url',
+        `Duplicate listing,Fixture Co,Remote,"Required skills: React and TypeScript.",${listingUrl}`,
+        `Duplicate row,Fixture Co,Remote,"Required skills: React and TypeScript.",${listingUrl}`,
+        'Fresh listing,Fixture Co,Remote,"Required skills: React and TypeScript.",https://example.test/fresh',
+      ].join('\n');
+      const { body } = await agent.post('/api/jobs/csv').send({ csv }).expect(201);
+      expect(body).toMatchObject({ imported: 1, duplicates: 2, rejected: [] });
+      const { body: jobs } = await agent.get('/api/jobs').expect(200);
+      expect(jobs).toHaveLength(2);
+      expect(jobs.filter((job: { listingKey?: string }) => job.listingKey === 'greenhouse:fixture:421')).toHaveLength(1);
+    } finally { await agent.delete('/api/account').expect(204); }
+  });
+
   it('lets a candidate disconnect Gmail after an unreadable local credential', async () => {
     const agent = request.agent(app);
     const email = `${crypto.randomUUID()}@example.test`;

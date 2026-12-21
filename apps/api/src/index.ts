@@ -103,6 +103,22 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     authAttempts.set(key, window);
     next();
   };
+  const mutationAttempts = new Map<string, { count: number; until: number }>();
+  const limitMutation: RequestHandler = (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const now = Date.now();
+    for (const [key, window] of mutationAttempts) if (window.until <= now) mutationAttempts.delete(key);
+    const key = req.ip ?? 'unknown';
+    const window = mutationAttempts.get(key) ?? { count: 0, until: now + 60_000 };
+    if (window.count >= 120) {
+      return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000)))
+        .status(429).json({ error: 'Too many write requests. Try again shortly.' });
+    }
+    window.count += 1;
+    mutationAttempts.set(key, window);
+    next();
+  };
+  app.use('/api', limitMutation);
 
   async function setSession(req: Request, res: Response, userId: string, expectedPasswordHash?: string) {
     const token = sessionToken();
@@ -444,7 +460,24 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       return [{ ...input.data, userId: owner(res).id, source: 'csv',
         fingerprint: manualFingerprint(input.data), listingKey: listingIdentity(input.data.url) }];
     });
-    const result = await db.job.createMany({ data, skipDuplicates: true });
+    const candidateKeys = data.map(item => item.listingKey).filter((key): key is string => Boolean(key));
+    const existing = await db.job.findMany({
+      where: { userId: owner(res).id, OR: [{ fingerprint: { in: data.map(item => item.fingerprint) } }, ...(candidateKeys.length ? [{ listingKey: { in: candidateKeys } }] : [])] },
+      select: { fingerprint: true, listingKey: true },
+    });
+    const knownFingerprints = new Set(existing.map(item => item.fingerprint));
+    const knownListingKeys = new Set(existing.flatMap(item => item.listingKey ? [item.listingKey] : []));
+    const seenFingerprints = new Set<string>();
+    const seenListingKeys = new Set<string>();
+    const fresh = data.filter(item => {
+      const duplicate = knownFingerprints.has(item.fingerprint) || Boolean(item.listingKey && knownListingKeys.has(item.listingKey))
+        || seenFingerprints.has(item.fingerprint) || Boolean(item.listingKey && seenListingKeys.has(item.listingKey));
+      if (duplicate) return false;
+      seenFingerprints.add(item.fingerprint);
+      if (item.listingKey) seenListingKeys.add(item.listingKey);
+      return true;
+    });
+    const result = await db.job.createMany({ data: fresh, skipDuplicates: true });
     return res.status(201).json({ imported: result.count, duplicates: data.length - result.count, rejected });
   }));
   app.post('/api/jobs/board', limitAuth, wrap(async (req, res) => {
