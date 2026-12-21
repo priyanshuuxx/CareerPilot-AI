@@ -19,6 +19,7 @@ import { aiAvailable, generateInterview } from './interview-ai.js';
 import { boardInput, normalizeManualBoardListing } from './sources.js';
 import { purgeExpiredAuditLogs } from './retention.js';
 import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
+import { formatSseEvent, type CareerEvent } from './event-feed.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
 import {
@@ -228,6 +229,25 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
 
   app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable() }));
+  app.get('/api/events', wrap(async (req, res) => {
+    const after = z.iso.datetime().safeParse(req.query.after).success ? new Date(String(req.query.after)) : new Date(Date.now() - 60_000);
+    const userId = owner(res).id;
+    const [decisions, notifications, audit] = await Promise.all([
+      db.decisionEvent.findMany({ where: { job: { userId }, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      db.notification.findMany({ where: { userId, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+      db.auditLog.findMany({ where: { userId, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
+    ]);
+    const events: CareerEvent[] = [
+      ...decisions.map(item => ({ id: item.id, type: 'decision', createdAt: item.createdAt, data: { jobId: item.jobId, step: item.step, outcome: item.outcome } })),
+      ...notifications.map(item => ({ id: item.id, type: 'notification', createdAt: item.createdAt, data: { kind: item.kind, message: item.message } })),
+      ...audit.map(item => ({ id: item.id, type: 'audit', createdAt: item.createdAt, data: { action: item.action, entity: item.entity, entityId: item.entityId } })),
+    ].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
+    res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    for (const event of events) res.write(formatSseEvent(event));
+    if (String(req.query.once) === 'true') return res.end();
+    const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 15000);
+    req.on('close', () => clearInterval(heartbeat));
+  }));
   app.get('/api/automation-policy', wrap(async (_req, res) => {
     const policy = await db.automationPolicy.upsert({ where: { userId: owner(res).id }, create: { userId: owner(res).id }, update: {} });
     return res.json(policy);

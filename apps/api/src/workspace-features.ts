@@ -10,6 +10,7 @@ import { learningRoadmap, marketSignals, simulationStatus, stageCounts } from '.
 import { reviewPdf } from './resume-document.js';
 import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
+import { renderCareerIcs } from './calendar.js';
 
 const wrap = (handler: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -339,6 +340,14 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       orderBy: { followUpAt: 'asc' }, take: 50, select: { id: true, followUpAt: true, subject: true, status: true, job: { select: { title: true, company: true } } },
     });
     return res.json(items);
+  }));
+  router.get('/calendar.ics', wrap(async (_req, res) => {
+    const items = await db.application.findMany({
+      where: { job: { userId: owner(res).id }, status: 'interview_scheduled', followUpAt: { not: null } },
+      select: { id: true, followUpAt: true, job: { select: { title: true, company: true, url: true } } }, orderBy: { followUpAt: 'asc' }, take: 100,
+    });
+    const ics = renderCareerIcs(items.flatMap(item => item.followUpAt ? [{ id: item.id, startsAt: item.followUpAt, title: item.job.title, company: item.job.company, url: item.job.url }] : []));
+    res.type('text/calendar').set('Content-Disposition', 'attachment; filename="careerpilot.ics"').send(ics);
   }));
 
   router.post('/applications/:id/quality', wrap(async (req, res) => {
