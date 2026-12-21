@@ -380,6 +380,8 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     await db.application.update({ where: { id: item.id }, data: { actionEvidence: { action: 'browser_handoff', authorization: 'candidate_approved', destination: url.data, fields: ['name', 'email', 'message'], generatedAt: new Date().toISOString() } } });
     await db.decisionEvent.create({ data: { jobId: item.jobId, step: 'browser_handoff', outcome: 'previewed',
       detail: { destination: companyDomain(url.data), fields: ['name', 'email', 'message'] } } });
+    await db.auditLog.create({ data: { userId: owner(res).id, action: 'external_action.previewed', entity: 'application', entityId: item.id,
+      detail: { action: 'browser_handoff', authorization: 'candidate_approved', destination: url.data, writesPerformed: false } } });
     return res.json({ url: url.data, fields: { name: candidate.name, email: candidate.email, message: item.body }, formAnswers: item.formAnswers ?? {}, steps: [
       'Confirm the destination and that form assistance is permitted.', 'Paste only into fields you recognize.',
       'Stop for CAPTCHAs, sensitive questions, legal declarations, and unexpected commitments.', 'Review and submit the application yourself.',
@@ -400,6 +402,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       return res.status(409).json({ error: 'This outcome requires an existing submission or an external confirmation reference' });
     }
     if (!status && submissionReference) return res.status(400).json({ error: 'Choose a reported external submission to record a confirmation' });
+    if (status && status === item.status) return res.status(409).json({ error: 'The application is already in this status' });
     const { followUpAt, notes } = data;
     const updated = await db.application.update({
       where: { id: item.id, status: item.status },
@@ -413,6 +416,8 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     if (String(status) === 'recruiter_replied') {
       await db.notification.create({ data: { userId: owner(res).id, kind: 'recruiter_reply', message: `Recruiter reply recorded for ${item.job.title}` } });
     }
+    if (status) await db.auditLog.create({ data: { userId: owner(res).id, action: 'application.status_changed', entity: 'application', entityId: item.id,
+      detail: { previous: item.status, next: status, source: 'candidate', submissionReference: submissionReference ?? null } } });
     return res.json(updated);
   }));
   return router;

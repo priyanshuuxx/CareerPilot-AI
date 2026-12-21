@@ -57,5 +57,5 @@ export async function runGroundedAi(task: AiTask, evidence: Evidence[], fetcher:
       } } },
   }, fetcher);
   const parsed = parseAi(response, evidence);
-  return { ...parsed, toolTrace: [{ tool: 'retrieve_evidence', input: { ids: evidence.map(item => item.id) }, outputCount: evidence.length }] };
+  return { ...parsed, toolTrace: [{ tool: 'retrieve_evidence', input: { ids: evidence.map(item => item.id) }, outputIds: evidence.map(item => item.id), outputCount: evidence.length }] };
 }
