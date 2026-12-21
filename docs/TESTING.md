@@ -1,8 +1,10 @@
 # Verification
 
-## Results
+The [latest release results](../TEST_RESULTS.md) record 42 service tests, eight Chrome scenarios, the eight-migration container test, schema consistency, and the restart smoke test. The runs below document earlier milestones.
 
-The latest complete local run used macOS on Apple Silicon, Node.js 24.18.0, npm 11.16.0, PostgreSQL 16, Redis 8.12.0, Poppler 26.11.0, and Chrome 159.0.8154.108.
+## Initial results
+
+This local run used macOS on Apple Silicon, Node.js 24.18.0, npm 11.16.0, PostgreSQL 16, Redis 8.12.0, Poppler 26.11.0, and Chrome 159.0.8154.108.
 
 | Check | Result |
 | --- | --- |
@@ -37,7 +39,7 @@ Coverage includes authentication, one-time account recovery and isolation, appli
 
 ## Competition continuation verification
 
-A clean archive of commit `318950f` installed 350 packages with `npm ci`, generated Prisma, applied six migrations to an empty Compose PostgreSQL database, and passed lint, typecheck, the production builds, 21 service tests, and six Chrome scenarios. The working tree was then retested with the expanded interaction suite. See the latest results below.
+A clean archive of commit `318950f` installed 350 packages with `npm ci`, generated Prisma, applied six migrations to an empty Compose PostgreSQL database, and passed lint, typecheck, the production builds, 21 service tests, and six Chrome scenarios. The working tree was then retested with the expanded interaction suite.
 
 | Check | Latest local evidence |
 | --- | --- |

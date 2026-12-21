@@ -39,7 +39,7 @@ Open **Integrations** and connect Gmail. Test using a controlled recipient only 
 
 ## Release gate
 
-CI config includes lint, typecheck, database and Redis tests, production build, and Chromium. Compose database and cache containers reached healthy status locally on alternate loopback ports. The application image build was interrupted while Docker Hub was still downloading its base layers. Validate the image, backup restore, OAuth consent and scopes, and TLS behavior in the deployment environment before processing real candidate data.
+CI config includes lint, typecheck, schema comparison, PostgreSQL and Redis tests, production build, Chromium, dependency audit and image restart checks. The Linux ARM64 image passed locally with a new database and Redis. The Docker health check probes the internal `/api/health` endpoint. Staging checks for backup restore, OAuth consent and scopes, and public TLS remain open. [Local release evidence](../TEST_RESULTS.md)
 
 ## Browser-assisted preview
 

@@ -3,7 +3,7 @@
 1. Open the app and select **Explore a synthetic demo**. Each session starts a private synthetic workspace with three seeded jobs.
 2. Open **Profile** and review the synthetic candidate’s education, experience, and preferences.
 3. Open **Resumes** and upload a synthetic, text-based PDF. Expand the version to review extracted text or compare listing keywords.
-4. Analyze **Frontend Engineering Intern** to see matched qualifications. Analyze **Platform Engineering Intern** for a failed CGPA threshold. Analyze **Junior Web Developer** for a fee warning that blocks draft preparation.
+4. From **Overview**, select **Compare job evidence**. Compare **Frontend Engineering Intern** for matched qualifications, **Platform Engineering Intern** for a failed CGPA threshold, and **Junior Web Developer** for a fee warning that blocks draft preparation.
 5. Prepare a draft for the first role, review its text, edit if needed, and approve it. Use **Simulate submission**, then **Simulate recruiter reply**. Expand the application history.
 6. Open **Practice interview** on the job. Questions use job and profile evidence. If OpenAI is enabled in a regular workspace, its separate action requests explicit permission to send listing excerpts.
 7. Return to **Overview** to see metrics computed from your records. **Applications** can export a CSV. Delete the demo workspace from **Profile** after the walkthrough.
@@ -23,7 +23,8 @@
 - [x] Development notes and actual verification commands
 - [ ] Confirm official submission instructions and deadlines from the organizer
 - [ ] Verify live Gmail and OpenAI in authorized test accounts
-- [ ] Validate production Docker and staging deployment
+- [x] Validate production Docker locally
+- [ ] Verify a public staging deployment
 - [ ] Record an end-to-end competition demo and submit through the official channel
 
 ## Full synthetic route
@@ -42,10 +43,11 @@ A student finds three promising roles. One requires a higher CGPA, one asks for 
 
 | Time | Action |
 | --- | --- |
-| 0:00–0:40 | Start the synthetic workspace, review the profile, and compare the three job outcomes |
-| 0:40–1:20 | Examine eligibility weights, payment evidence, the simulated registry result and a sourced recruitment address |
-| 1:20–2:15 | Prepare a draft, check quality, approve it, and simulate a send and reply. Show the resulting tracker history |
-| 2:15–3:00 | Practice an interview answer, open the decision replay and show recorded activity with clearly labeled estimates |
+| 0:00–0:30 | Open the synthetic demo and select **Compare job evidence**. “These three jobs look promising. One matches the candidate’s skills, one has a CGPA they cannot meet, and one charges applicants a fee.” Point to the three results and the two disabled draft buttons. |
+| 0:30–1:10 | Open Tern’s listing. Show the required skills and compare them with the candidate’s confirmed profile. Open **Decision timeline and insights** and run the labeled synthetic eligibility insight. |
+| 1:10–2:00 | Prepare Tern’s draft and review the text and quality checks. Approve it and simulate a send and a reply. Show the distinct events under application history. |
+| 2:00–2:40 | Generate practice questions, answer one, and show the feedback. Record a synthetic interview outcome in the tracker. |
+| 2:40–3:00 | Open **Activity replay** and **Analytics**. Show the events created during the demo and explain which figures are estimates. |
 
 ## Five-minute technical walkthrough
 

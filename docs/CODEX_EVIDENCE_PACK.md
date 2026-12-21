@@ -39,3 +39,18 @@ Update this file with actual commands, outcomes, and decisions. Do not infer mod
 - Registry testing first saw a Node connection timeout. IPv4 and IPv6 curl probes returned live data. A later direct Node call and the owner-scoped API route succeeded. Deutsche Bank produced two exact-name records, so the app reported ambiguity. Optional LEI filtering provides evidence for disambiguation.
 - Ran a clean `git archive` checkout, `npm ci`, Prisma generation, all six migrations into an empty database, lint, typecheck, service/API tests, build, and Chrome. Reran changes against the same independent database. See [Testing](TESTING.md) for counts and measurement scope.
 - Read the organizer’s public page and recorded published rules and unknowns in [Competition submission](COMPETITION_SUBMISSION.md). No private invite materials, live Gmail send authorization, or billable model credentials were provided.
+
+## Sprint continuation
+
+The user asked to resume after the previous usage limit and preserve the existing project. The recovered checkpoint is `184874a`. The current runtime reports `gpt-6.2-sol`.
+
+Read-only specialist reviews reproduced experience-range and dotted-skill scoring bugs, a false negative for mixed fee clauses, immutable provider timestamps on reimport, nonpersistent onboarding and a Gmail disconnect problem after key rotation. The main workflow incorporated targeted corrections and regression tests. The first rerun caught Zod requiring absent timestamp fields. Explicit optional annotations restored both provider fixture tests.
+
+The local advisory scan, Prisma drift check and Chrome results are in [Test Results](../TEST_RESULTS.md). The container build switched Debian downloads to HTTPS and bootstrapped certificate trust with the Node bundle. Signed Debian repository verification was retained. No real model invocation, email or competition submission was performed.
+
+## Release checkpoint
+
+- Reviewed the prior commits and preserved the working audit. Read-only UI and competition specialists identified the demo entry hierarchy and the strongest comparable products. The independent evaluation specialist authored and ran 12 cases. Two failed before the fixes for superseded deadlines and contingent pay.
+- Checkpoint `a417497` contains the new tests, migration, guided demo, Docker health probe and CI readiness retry. The clean checkout verified lint, types, builds, 42 service tests and eight Chrome scenarios. PostgreSQL applied all eight migrations inside the build output. A separate upgrade fixture retained historical duplicates and their application records.
+- An initial curl readiness probe saw an empty reply before the container listened. The retry now handles that state. The image passed container health, secure sessions, Redis availability and PostgreSQL persistence across restart. See [Test Results](../TEST_RESULTS.md) for the exact tested image and scope.
+- Reviewed public competitor and organizer sources and prepared the [submission package](COMPETITION_SUBMISSION.md). Live credentials, public staging and the participant Starter Kit and form remain pending.

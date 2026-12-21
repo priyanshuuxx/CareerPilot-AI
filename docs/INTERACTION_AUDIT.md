@@ -1,5 +1,7 @@
 # Chrome interaction audit
 
+The fresh-checkout Chrome run passed eight scenarios in 28.7 seconds. **Compare job evidence** calls the analysis API for each seeded listing. The test checked visible fit and cutoff badges, fee evidence, and disabled draft controls on the blocked examples.
+
 Chrome 159 opened every implemented workspace screen at 1280 px and 390 px in light and dark mode. The full-page matrix captured screenshots and checked document overflow and WCAG A/AA axe tags. The test suite also exercised stateful controls in populated synthetic workspaces. These are scoped automated checks. Screen-reader walkthroughs, all keyboard combinations, and live providers remain outside this run.
 
 | Screen | Exercised and observed | Remaining checks |
@@ -24,3 +26,5 @@ Chrome 159 opened every implemented workspace screen at 1280 px and 390 px in li
 Shared controls include sidebar collapse and expand, light and dark theme toggles, mobile page selection and browser history. The local browser helper filled name and email on a loopback form and blocked submission. It did not change a legal consent checkbox.
 
 The first expanded run found low contrast in active navigation, avatars, text links, and help text. Color tokens were corrected and both themes were rerun. Ambiguous test locators were scoped to their corresponding cards and badges. No automated WCAG violations or horizontal document overflow were reported in the passing matrix. This document does not certify exhaustive every-control coverage.
+
+The sprint added a separate mobile sign-in axe scan and a registration path that saves and resumes onboarding after reload. The scored fit view explains that a failed mandatory requirement overrides the raw factor scores and names distinct candidate restrictions. Existing desktop and mobile workspace matrices were rerun. See [Test Results](../TEST_RESULTS.md).

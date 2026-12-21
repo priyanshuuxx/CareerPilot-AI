@@ -16,3 +16,28 @@ The public page does not publish the detailed judging rubric, submission-form fi
 8. Show the test counts, source code, migration history, limitations, and production verification status.
 
 See [Demo guide](DEMO_GUIDE.md), [Test results](TESTING.md), and [Master requirements audit](MASTER_REQUIREMENTS_AUDIT.md).
+
+## Materials for review
+
+| Material | Where to find it |
+| --- | --- |
+| Problem and candidate audience | [Problem statement](PROBLEM_STATEMENT.md) |
+| Product positioning and sourced comparisons | [Competitive review](COMPETITIVE_REVIEW.md) |
+| Installation, system diagram, and deployment | [README](../README.md), [Architecture](ARCHITECTURE.md), [Deployment](DEPLOYMENT.md) |
+| Three-minute script and elevator pitch | [Demo guide](DEMO_GUIDE.md) |
+| Demo data | The keyless `POST /api/auth/demo` creates a fresh candidate and three synthetic listings per workspace. See [API documentation](API_DOCUMENTATION.md). |
+| Reproducible measurements and independent cases | [Benchmark](BENCHMARK.md), [Test results](../TEST_RESULTS.md) |
+| Security, privacy and evaluation boundaries | [Threat model](THREAT_MODEL.md), [Live verification](LIVE_VERIFICATION.md) |
+| Evidence and interview preparation | [Codex evidence pack](CODEX_EVIDENCE_PACK.md), [Judge questions](JUDGE_QUESTIONS.md) |
+| Official rules and readiness | [Official requirements](OFFICIAL_COMPETITION_REQUIREMENTS.md), [Sprint checklist](FINAL_SPRINT_CHECKLIST.md) |
+
+## Presentation content
+
+| Slide | Display | Speaker note |
+| --- | --- | --- |
+| One listing can waste an afternoon | Three job cards and one candidate profile | Early-career candidates repeatedly check cutoffs, assess fees and rewrite similar applications. Show the CGPA conflict and fee restriction beside a reachable role. |
+| Evidence to approval | Candidate facts → assessment → reviewed draft → outcome history | Quote the original listing and explain how the application state changes only after explicit approval. Send and reply are simulated in the public demo. |
+| What we measured | Results from the authored benchmark, the independent suite, and Chrome | Explain which fixtures are synthetic and how judges can reproduce them. Use the test log for actual counts and local timings. |
+| How it runs | Architecture diagram and deployment checklist | Show the database and worker boundaries, model consent and cited output, and what needs live credentials or organizer confirmation. |
+
+Review the Starter Kit and submission form before recording to confirm format, eligibility, links, dates, and any evidence requirements. Release evidence applies to the tested local environment. The participant must approve the final submission.
