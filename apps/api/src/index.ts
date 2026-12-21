@@ -11,6 +11,7 @@ import { runtimeConfig } from './runtime-config.js';
 import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
 import { workspaceFeatures } from './workspace-features.js';
+import { companyRisk } from './company.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
@@ -204,6 +205,14 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const session = token && await db.session.findUnique({ where: { tokenHash: digest(token) }, include: { user: { select: { id: true, demo: true } } } });
     if (!session || session.expiresAt <= new Date()) return res.status(401).json({ error: 'Sign in to continue' });
     res.locals.user = session.user;
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.path.endsWith('/account/export')) {
+      res.once('finish', () => {
+        void db.auditLog.create({ data: {
+          userId: session.user.id, action: `${req.method} ${req.path}`, entity: 'http_request',
+          detail: { status: res.statusCode, origin: req.get('origin') ?? null },
+        } }).catch(() => {});
+      });
+    }
     return next();
   }));
   const owner = (res: Response): { id: string; demo: boolean } => res.locals.user;
@@ -373,13 +382,31 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const newReply = Boolean(evidence.replyId && evidence.replyId !== item.gmailReplyId);
     if (!mayAdvance && !newReply) return res.json({ status: item.status });
     const updated = await db.$transaction(async tx => {
+      const thread = await tx.emailThread.upsert({
+        where: { userId_externalId: { userId: id, externalId: item.gmailThreadId! } },
+        create: { userId: id, externalId: item.gmailThreadId, mailbox: connection.mailbox, subject: item.subject },
+        update: { mailbox: connection.mailbox, subject: item.subject },
+      });
+      await tx.emailMessage.upsert({
+        where: { threadId_externalId: { threadId: thread.id, externalId: item.gmailMessageId! } },
+        create: { threadId: thread.id, externalId: item.gmailMessageId, direction: 'outbound', subject: item.subject, sentAt: item.sentAt, metadata: { verified: evidence.delivered } },
+        update: { sentAt: item.sentAt, metadata: { verified: evidence.delivered } },
+      });
       const record = await tx.application.update({
         where: { id: item.id, status: item.status, gmailReplyId: item.gmailReplyId },
-        data: { status: mayAdvance ? next : item.status, gmailReplyId: evidence.replyId,
+        data: { status: mayAdvance ? next : item.status, gmailReplyId: evidence.replyId, emailThreadId: thread.id,
           ...(mayAdvance ? { events: { create: { status: next } } } : {}) },
       });
-      if (newReply) await tx.decisionEvent.create({ data: { jobId: item.jobId, step: 'email_monitoring', outcome: evidence.category ?? 'tracked_reply',
-        detail: { classification: 'Subject-only signal for candidate review', replyId: evidence.replyId } } });
+      if (newReply) {
+        await tx.emailMessage.upsert({
+          where: { threadId_externalId: { threadId: thread.id, externalId: evidence.replyId! } },
+          create: { threadId: thread.id, externalId: evidence.replyId, direction: 'inbound', category: evidence.category ?? 'tracked_reply', metadata: { classification: 'Subject-only signal for candidate review' } },
+          update: { category: evidence.category ?? 'tracked_reply' },
+        });
+        await tx.notification.create({ data: { userId: id, kind: 'recruiter_reply', message: `New recruiter reply for ${item.subject}` } });
+        await tx.decisionEvent.create({ data: { jobId: item.jobId, step: 'email_monitoring', outcome: evidence.category ?? 'tracked_reply',
+          detail: { classification: 'Subject-only signal for candidate review', replyId: evidence.replyId } } });
+      }
       return record;
     });
     return res.json(updated);
@@ -549,16 +576,19 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const { id } = owner(res);
     const [candidate, jobs] = await Promise.all([
       userProfile(id),
-      db.job.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 100 }),
+      db.job.findMany({ where: { userId: id }, include: { checks: { take: 1, orderBy: { createdAt: 'desc' } } }, orderBy: { createdAt: 'desc' }, take: 100 }),
     ]);
     const opportunities = jobs.map(job => {
       const report = assess(candidate, job);
       const activityDate = job.sourceUpdatedAt ?? job.sourcePostedAt ?? job.createdAt;
       const ageDays = Math.max(0, Math.floor((Date.now() - activityDate.getTime()) / 86400000));
+      const verified = job.checks[0];
+      const risk = verified ? companyRisk(verified.status, typeof verified.evidence === 'object' && verified.evidence && 'limitation' in verified.evidence
+        ? String((verified.evidence as { limitation?: unknown }).limitation ?? '') : '') : report.risk;
       return {
         id: job.id, title: job.title, company: job.company, score: report.score,
         classification: report.classification, blocked: report.risk.blocked,
-        keywords: report.skills, risk: report.risk, createdAt: job.createdAt,
+        keywords: report.skills, risk, createdAt: job.createdAt,
         rank: report.score + Math.max(0, 10 - ageDays)
           + (job.url ? 3 : 0) - (report.risk.level === 'caution' ? 10 : 0),
         rankingEvidence: [`Eligibility score ${report.score}`, job.url ? 'Listing link available' : 'No listing link',
@@ -663,7 +693,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     }
     const result = await db.application.update({
       where: { id: item.id, status: item.status },
-      data: { status, events: { create: { status } } },
+      data: { status, events: { create: { status } }, approvals: { create: { action, actor: account.demo ? 'synthetic_candidate' : 'candidate', detail: { previous: item.status, next: status } } } },
     });
     return res.json(result);
   }));

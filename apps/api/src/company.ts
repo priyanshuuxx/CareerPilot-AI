@@ -69,3 +69,9 @@ export function listingRecruiters(description: string) {
   }
   return [...found].map(([email, evidence]) => ({ email, evidence }));
 }
+
+export function companyRisk(status: string, evidence: string) {
+  if (status === 'entity_name_matched') return { level: 'low' as const, blocked: false, evidence: `Independent registry entity matched. ${evidence}` };
+  if (status === 'ambiguous') return { level: 'caution' as const, blocked: false, evidence: `Multiple registry entities matched; review affiliation. ${evidence}` };
+  return { level: 'unverified' as const, blocked: false, evidence: `Independent registry verification did not establish the entity. ${evidence}` };
+}

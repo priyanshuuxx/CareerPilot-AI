@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { makeApp } from './index.js';
-import { checkCompany, listingRecruiters } from './company.js';
+import { checkCompany, companyRisk, listingRecruiters } from './company.js';
 import { parseAi } from './grounded-ai.js';
 import { nextDiscovery } from './scheduling.js';
 import { qualityReview } from './quality.js';
@@ -27,6 +27,12 @@ it('looks up the fixed GLEIF host and distinguishes exact name from listing veri
 it('extracts only explicit recruiter addresses and deduplicates them', () => {
   expect(listingRecruiters('Customer support: no@example.test\nRecruitment: HIRING@example.test\nApply to hiring@example.test'))
     .toEqual([{ email: 'hiring@example.test', evidence: 'Apply to hiring@example.test' }]);
+});
+
+it('classifies independent registry evidence conservatively', () => {
+  expect(companyRisk('entity_name_matched', 'GLEIF')).toMatchObject({ level: 'low', blocked: false });
+  expect(companyRisk('ambiguous', 'GLEIF')).toMatchObject({ level: 'caution', blocked: false });
+  expect(companyRisk('unverified', 'GLEIF')).toMatchObject({ level: 'unverified', blocked: false });
 });
 
 it('parses model evidence IDs and refuses hallucinated citations', () => {
