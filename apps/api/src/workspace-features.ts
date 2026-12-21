@@ -51,6 +51,18 @@ export function extractProfileSuggestions(text: string, confirmedSkills: string[
     experience: section(/^experience\s*:?$/i), internships: section(/^internships?\s*:?$/i) };
 }
 
+export function semanticResumeMatch(resumeText: string, listingText: string) {
+  const lines = resumeText.split(/\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+  return explicitSkillTerms(listingText, true).slice(0, 25).map(term => {
+    const exact = lines.find(line => skillPattern(term).test(line));
+    if (exact) return { term, evidence: exact.slice(0, 200), confidence: 1 };
+    const tokens = term.toLowerCase().split(/[^a-z0-9+#]+/).filter(token => token.length > 2);
+    const candidate = lines.map(line => ({ line, score: tokens.filter(token => line.toLowerCase().includes(token)).length / Math.max(1, tokens.length) }))
+      .sort((left, right) => right.score - left.score)[0];
+    return candidate && candidate.score >= 0.5 ? { term, evidence: candidate.line.slice(0, 200), confidence: Number(candidate.score.toFixed(2)) } : { term, evidence: undefined, confidence: 0 };
+  });
+}
+
 export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => Promise<Candidate>, limit: RequestHandler) {
   const router = Router();
   const owner = (res: Response): { id: string; demo: boolean } => res.locals.user;
