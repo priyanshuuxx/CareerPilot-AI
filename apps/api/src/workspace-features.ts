@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { assess, explicitSkillTerms, skillPattern, type Candidate } from './assessment.js';
 import { checkCompany, companyDomain, listingRecruiters, recruitmentChannelEvidence } from './company.js';
-import { aiAvailable, scoreInterviewAnswer } from './interview-ai.js';
+import { aiAvailable, scoreInterviewAnswer, scoreMockInterview } from './interview-ai.js';
 import { estimateCost } from './openai-transport.js';
 import { aiTasks, runGroundedAi } from './grounded-ai.js';
 import { learningRoadmap, marketSignals, simulationStatus, stageCounts } from './impact.js';
@@ -245,11 +245,14 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
 
   router.post('/jobs/:id/practice-feedback', wrap(async (req, res) => {
     const job = await getJob(req, res);
-    const { answer } = z.object({ answer: z.string().trim().min(15).max(2500) }).parse(req.body);
-    const { criteria, score } = scoreInterviewAnswer(answer);
+    const input = z.object({ answer: z.string().trim().min(15).max(2500).optional(), answers: z.array(z.string().trim().min(15).max(2500)).min(1).max(5).optional() }).refine(value => Boolean(value.answer) !== Boolean(value.answers), 'Provide answer or answers').parse(req.body);
+    const mock = input.answers ? scoreMockInterview(input.answers) : undefined;
+    const single = input.answer ? scoreInterviewAnswer(input.answer) : undefined;
+    const criteria = mock ? mock.answers.flatMap(item => item.criteria) : single!.criteria;
+    const score = mock?.score ?? single!.score;
     await db.decisionEvent.create({ data: { jobId: job.id, step: 'mock_interview', outcome: 'feedback_ready',
-      detail: { criteria, score, words: answer.split(/\s+/).length } } });
-    res.json({ criteria, score, limitation: 'This local score measures answer-structure cues. It does not assess ability or hiring probability.' });
+      detail: { criteria, score, questionCount: input.answers?.length ?? 1, words: input.answers?.join(' ').split(/\s+/).length ?? input.answer!.split(/\s+/).length } } });
+    res.json({ criteria, score, questionCount: input.answers?.length ?? 1, limitation: 'This local score measures answer-structure cues. It does not assess ability or hiring probability.' });
   }));
 
   router.get('/resumes/:id/profile-suggestions', wrap(async (req, res) => {

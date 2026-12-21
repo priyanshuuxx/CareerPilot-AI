@@ -721,7 +721,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.post('/api/applications', wrap(async (req, res) => {
     const { jobId, formAnswers } = z.object({
       jobId: z.string().uuid(),
-      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}),
+      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}).refine(value => Object.keys(value).length <= 30, 'At most 30 application answers are allowed'),
     }).parse(req.body);
     const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(owner(res).id)]);
     const { subject, body, report } = prepareDraft(candidate, job);
@@ -745,7 +745,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const { subject, body, formAnswers } = z.object({
       subject: z.string().trim().min(1).max(250).regex(/^[^\r\n]+$/),
       body: z.string().trim().min(1).max(12000),
-      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}),
+      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}).refine(value => Object.keys(value).length <= 30, 'At most 30 application answers are allowed'),
     }).parse(req.body);
     const result = await db.application.updateMany({
       where: { id: String(req.params.id), job: { userId: owner(res).id }, status: 'awaiting_approval' },

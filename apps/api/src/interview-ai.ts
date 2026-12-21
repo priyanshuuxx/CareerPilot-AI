@@ -45,6 +45,11 @@ export function scoreInterviewAnswer(answer: string) {
   return { criteria, score: Math.round(criteria.filter(item => item.supported).length * 100 / criteria.length) };
 }
 
+export function scoreMockInterview(answers: string[]) {
+  const scores = answers.map(answer => scoreInterviewAnswer(answer));
+  return { answers: scores, score: scores.length ? Math.round(scores.reduce((sum, item) => sum + item.score, 0) / scores.length) : 0 };
+}
+
 export async function generateInterview(job: { title: string }, evidence: string[]) {
   if (hasPromptInjection([job.title, ...evidence])) {
     throw Error('Listing evidence contains instruction-like text. Review it before requesting AI practice.');
