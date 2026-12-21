@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBoard, normalizeManualBoardListing } from './sources.js';
+import { companyFeedInput, getBoard, getCompanyCareerFeed, normalizeManualBoardListing } from './sources.js';
 
 describe('permission-safe named board adapters', () => {
   it('normalizes a user-pasted listing while preserving source attribution', () => {
@@ -21,5 +21,11 @@ describe('permission-safe named board adapters', () => {
     };
     await expect(getBoard({ provider: 'greenhouse', board: 'fixture', company: 'Example' }, fetcher, controller.signal))
       .rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('ingests an authorized employer JSON feed with provenance-safe normalization', async () => {
+    const result = await getCompanyCareerFeed({ source: 'Example employer', feedUrl: 'https://careers.example.test/feed.json' }, async () => new Response(JSON.stringify({ listings: [{ id: 'a1', title: 'Frontend Engineer', url: 'https://careers.example.test/a1', location: 'Remote', description: '<p>Build interfaces with React and TypeScript.</p>', postedAt: '2026-01-01T00:00:00Z' }] }), { headers: { 'content-type': 'application/json' } }));
+    expect(result[0]).toMatchObject({ externalId: 'a1', title: 'Frontend Engineer', description: 'Build interfaces with React and TypeScript.' });
+    expect(() => companyFeedInput.parse({ source: 'x', feedUrl: 'http://insecure.example.test/feed.json' })).toThrow();
   });
 });

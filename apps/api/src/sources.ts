@@ -15,6 +15,11 @@ export const manualBoardInput = z.object({
   url: z.string().url().max(2048),
 });
 
+export const companyFeedInput = z.object({
+  source: z.string().trim().min(1).max(120),
+  feedUrl: z.string().url().refine(value => /^https:\/\//i.test(value), 'Company feeds must use HTTPS'),
+});
+
 export function normalizeManualBoardListing(input: z.input<typeof manualBoardInput>) {
   const value = manualBoardInput.parse(input);
   return { ...value, source: value.provider, description: plainText(value.description) };
@@ -96,4 +101,20 @@ export async function getBoard(input: z.infer<typeof boardInput>, fetcher = fetc
     externalId: job.id, title: job.text, url: job.hostedUrl, sourcePostedAt: epochDate(job.createdAt), location: job.categories?.location ?? 'Unspecified',
     description: [job.descriptionPlain, ...((job.lists ?? []).map(list => `${list.text}\n${plainText(list.content)}`))].filter(Boolean).join('\n'),
   }));
+}
+
+const companyFeed = z.object({ listings: z.array(z.object({
+  id: z.string().trim().min(1).max(200), title: z.string().trim().min(1).max(200), url: z.string().url(),
+  location: z.string().trim().max(160).default('Unspecified'), description: z.string().trim().min(20).max(100000),
+  postedAt: z.unknown().optional(), updatedAt: z.unknown().optional(),
+})).max(500) });
+
+/** Ingests an employer-provided HTTPS JSON feed. No crawling, authentication
+ * bypass or CAPTCHA handling is performed; authorization remains the caller's
+ * responsibility and the feed URL is retained as provenance by the caller. */
+export async function getCompanyCareerFeed(input: z.infer<typeof companyFeedInput>, fetcher = fetch, signal?: AbortSignal): Promise<SourceListing[]> {
+  const value = companyFeedInput.parse(input);
+  const payload = companyFeed.parse(await fetchBoard(value.feedUrl, fetcher, signal));
+  return payload.listings.map(item => ({ externalId: item.id, title: item.title, url: item.url,
+    location: item.location, description: plainText(item.description), sourcePostedAt: isoDate(item.postedAt), sourceUpdatedAt: isoDate(item.updatedAt) }));
 }
