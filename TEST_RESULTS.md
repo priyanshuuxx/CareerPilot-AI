@@ -6,7 +6,7 @@ See [detailed coverage and environment](docs/TESTING.md), the [interaction audit
 
 The integrated release candidate passed 125 PostgreSQL/Redis API tests across 38 files and seven frontend component tests. The service run includes an open event stream that receives newly committed owner activity and excludes another account’s activity. Chrome passed all nine scenarios after rebuilding and using the configured origin for synthetic-account cleanup. Lint, typecheck and production builds passed. The production image built and returned HTTP 200 for the frontend and database-connected API health from inside the container. The registry audit returned zero advisories for the committed dependency graph. Live-provider checks, representative semantic quality and public deployment remain open.
 
-The workflow benchmark passed 14/14 expected outcomes, 14/14 repeat imports and 14/14 CSV duplicate checks. Assessment latency was 3.74 ms p50 and 7.25 ms p95. Draft preparation was 6.07 ms p50 and 8.95 ms p95. The production image reported 17 migrations and zero pending on the local database.
+The workflow benchmark passed 14/14 expected outcomes, 14/14 repeat imports and 14/14 CSV duplicate checks. Assessment latency was 3.74 ms p50 and 7.25 ms p95. Draft preparation was 6.07 ms p50 and 8.95 ms p95. The production image reported 17 migrations and zero pending on the local database. Image `careerpilot-local-verify:f767328` returned HTTP 200 for the frontend and PostgreSQL-connected health endpoint. The final Chrome run passed 9/9 scenarios in 36.2 seconds.
 
 | Check | Observed result |
 | --- | --- |
