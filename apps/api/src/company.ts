@@ -17,6 +17,18 @@ const entities = z.object({
 export const companyDomain = (value: string) => new URL(value).hostname.toLowerCase().replace(/^www\./, '');
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+export type ListingVerificationState = 'fresh' | 'stale' | 'withdrawn' | 'unknown';
+
+/** Normalize source freshness into an explicit, conservative state for UI and ranking. */
+export function listingVerificationState(input: {
+  lastSeenAt?: Date | null; withdrawnAt?: Date | null; sourceUpdatedAt?: Date | null;
+}, now = new Date(), staleAfterMs = 7 * 24 * 60 * 60 * 1000): ListingVerificationState {
+  if (input.withdrawnAt) return 'withdrawn';
+  const observed = input.sourceUpdatedAt ?? input.lastSeenAt;
+  if (!observed) return 'unknown';
+  return now.getTime() - observed.getTime() <= staleAfterMs ? 'fresh' : 'stale';
+}
+
 export async function checkCompany(company: string, legalName: string, fetcher: typeof fetch = fetch, lei?: string) {
   const url = new URL('https://api.gleif.org/api/v1/lei-records');
   url.searchParams.set('filter[entity.legalName]', legalName);

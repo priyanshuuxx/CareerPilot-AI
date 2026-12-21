@@ -11,7 +11,7 @@ import { runtimeConfig } from './runtime-config.js';
 import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
 import { semanticResumeMatch, workspaceFeatures } from './workspace-features.js';
-import { companyRisk } from './company.js';
+import { companyRisk, listingVerificationState } from './company.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
@@ -512,7 +512,10 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     res.status(204).end();
   }));
 
-  app.get('/api/jobs', wrap(async (_req, res) => res.json(await db.job.findMany({ where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' } }))));
+  app.get('/api/jobs', wrap(async (_req, res) => {
+    const jobs = await db.job.findMany({ where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' } });
+    return res.json(jobs.map(job => ({ ...job, sourceVerificationState: listingVerificationState(job) })));
+  }));
   app.post('/api/jobs', wrap(async (req, res) => {
     const data = jobSchema.parse(req.body);
     const fingerprint = manualFingerprint(data);
