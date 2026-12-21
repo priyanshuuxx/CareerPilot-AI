@@ -75,3 +75,13 @@ export function companyRisk(status: string, evidence: string) {
   if (status === 'ambiguous') return { level: 'caution' as const, blocked: false, evidence: `Multiple registry entities matched; review affiliation. ${evidence}` };
   return { level: 'unverified' as const, blocked: false, evidence: `Independent registry verification did not establish the entity. ${evidence}` };
 }
+
+export function recruitmentChannelEvidence(listingUrl: string | undefined, recruiterEmail: string | undefined, companyDomains: string[]) {
+  const listingDomain = listingUrl ? (() => { try { return companyDomain(listingUrl); } catch { return undefined; } })() : undefined;
+  const recruiterDomain = recruiterEmail?.split('@')[1]?.toLowerCase().replace(/^www\./, '');
+  const normalized = companyDomains.map(domain => domain.toLowerCase().replace(/^www\./, ''));
+  const listingMatch = Boolean(listingDomain && normalized.some(domain => listingDomain === domain || listingDomain.endsWith(`.${domain}`)));
+  const recruiterMatch = Boolean(recruiterDomain && normalized.some(domain => recruiterDomain === domain || recruiterDomain.endsWith(`.${domain}`)));
+  return { listingDomain: listingDomain ?? null, recruiterDomain: recruiterDomain ?? null, listingMatch, recruiterMatch,
+    status: listingMatch && recruiterMatch ? 'aligned' : listingMatch || recruiterMatch ? 'partially_aligned' : 'unverified' } as const;
+}
