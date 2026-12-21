@@ -234,6 +234,7 @@ export function ResumeStudio({ resumeId, jobs, api, perform, busy, ai, demo }: C
 
 export const manualOutcomes = ['assessment', 'shortlisted', 'interview_scheduled', 'offer_received', 'rejected', 'withdrawn'];
 export const submittedStatuses = ['applied', 'recruiter_replied', 'simulated', 'simulated_reply', 'external_reported', ...manualOutcomes.slice(0, -1)];
+export const lifecycleStatuses = ['discovered', 'eligible', 'ready', 'awaiting_approval', 'approved', 'blocked', 'sending', 'delivery_uncertain', 'applied', 'replied', 'recruiter_replied', 'assessment', 'shortlisted', 'interview_scheduled', 'offer_received', 'rejected', 'withdrawn'];
 export function TrackingTools({ item, reload, api, perform, busy, demo }: Controls & {
   item: { id: string; job: Listing; status: string; notes?: string; followUpAt?: string; submissionReference?: string };
   reload: () => Promise<void>; demo: boolean;
@@ -301,9 +302,9 @@ export function TrackerBoard<T extends { id: string; status: string }>({ entries
   entries: T[]; mode: 'board' | 'list'; render: (entry: T) => ReactNode; onMove: (id: string, lane: string) => void;
 }) {
   const lanes = [
-    { name: 'Review', states: ['awaiting_approval', 'approved', 'blocked'] },
+    { name: 'Review', states: ['discovered', 'eligible', 'ready', 'awaiting_approval', 'approved', 'blocked'] },
     { name: 'Submitted', states: ['sending', 'delivery_uncertain', 'applied', 'simulated', 'external_reported'] },
-    { name: 'Recruitment', states: ['simulated_reply', 'recruiter_replied', 'assessment', 'shortlisted', 'interview_scheduled'] },
+    { name: 'Recruitment', states: ['simulated_reply', 'replied', 'recruiter_replied', 'assessment', 'shortlisted', 'interview_scheduled'] },
     { name: 'Offer', states: ['offer_received'], drop: 'offer_received' },
     { name: 'Closed', states: ['rejected', 'withdrawn'], drop: 'rejected' },
   ];
@@ -322,13 +323,14 @@ export function TrackerBoard<T extends { id: string; status: string }>({ entries
   </div>;
 }
 
-export function CareerGraph({ skills, missingSkills = [], opportunities, projects, node, onSelectSkill }: {
+export function CareerGraph({ skills, missingSkills = [], opportunities, projects, node, onSelectSkill, onPractice }: {
   skills: string[];
   missingSkills?: string[];
   opportunities: { id: string; title: string; company: string; keywords: { skill: string; evidence: string }[] }[];
   projects?: string;
   node: string;
   onSelectSkill: (skill: string) => void;
+  onPractice?: (jobId: string) => void;
 }) {
   const [jobId, setJobId] = useState('');
   const connected = opportunities.filter(job => !node || job.keywords.some(match => match.skill === node));
@@ -352,8 +354,11 @@ export function CareerGraph({ skills, missingSkills = [], opportunities, project
         aria-pressed={activeJob?.id === job.id} onClick={() => setJobId(job.id)}>{job.title} · {job.company}</button>)}
       {connected.length === 0 && <p>No evidence links for this skill.</p>}</section>
       <section aria-label="Evidence connections"><h3>Evidence</h3>
-        {activeJob ? <ul>{activeJob.keywords.filter(entry => !node || entry.skill === node).map(entry =>
-          <li key={entry.skill}>{entry.skill} → {entry.evidence}</li>)}</ul> : <p>Select a role to inspect the listing evidence.</p>}
+        {activeJob ? <>
+          <ul>{activeJob.keywords.filter(entry => !node || entry.skill === node).map(entry =>
+            <li key={entry.skill}>{entry.skill} → {entry.evidence}</li>)}</ul>
+          {onPractice && <button className="secondary" onClick={() => onPractice(activeJob.id)}>Practice interview for this role</button>}
+        </> : <p>Select a role to inspect the listing evidence.</p>}
         {projectMatches.length > 0 && <><h4>Candidate project notes</h4><ul>{projectMatches.map((entry, index) => <li key={index}>{entry}</li>)}</ul></>}
       </section>
     </div>

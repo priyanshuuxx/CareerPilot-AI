@@ -1,4 +1,4 @@
-import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, submittedStatuses } from './workspace-tools';
+import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
@@ -474,7 +474,12 @@ export default function App() {
       {page === 'Saved jobs' && renderJobs(jobs.filter(job => job.saved))}
       {page === 'Intelligence' && (intelligence ? <>
         <CareerGraph skills={intelligence.skills} missingSkills={intelligence.missingSkills ?? []} opportunities={intelligence.opportunities} projects={profile?.projects}
-          node={selectedSkill} onSelectSkill={setSelectedSkill} />
+          node={selectedSkill} onSelectSkill={setSelectedSkill} onPractice={jobId => void perform(async () => {
+            const result = await api<{ questions: Interview[] }>(`/jobs/${jobId}/interview`);
+            setInterview(previous => ({ ...previous, [jobId]: result.questions }));
+            setPage('Discover jobs');
+            setNotice('Interview practice is ready for the selected role.');
+          })} />
         <div className="sectionHead"><div><h2>Ranked opportunities</h2><p>Ordered by restrictions, mandatory conflicts, and a rank based on fit, recency, evidence and application access. Up to 100 recent listings.</p></div></div>
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).map(item =>
           <article className="form" key={item.id}><h3>{item.title} · {item.company}</h3>
@@ -519,7 +524,7 @@ export default function App() {
           </select></label>
           <label>Search applications<input value={trackerSearch} onChange={event => setTrackerSearch(event.target.value)} /></label>
           <label>Status filter<select value={trackerStatus} onChange={event => setTrackerStatus(event.target.value)}>
-            <option value="">All statuses</option>{[...new Set(applications.map(item => item.status))].map(status => <option key={status} value={status}>{format(status)}</option>)}
+            <option value="">All statuses</option>{lifecycleStatuses.map(status => <option key={status} value={status}>{format(status)}</option>)}
           </select></label>
           <label>Sort applications<select value={trackerSort} onChange={event => setTrackerSort(event.target.value)}>
             <option value="newest">Newest first</option><option value="score">Highest match</option><option value="company">Company name</option>

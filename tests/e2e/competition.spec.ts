@@ -99,6 +99,10 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await graph.getByRole('button', { name: 'React', exact: true }).click();
     await page.getByLabel('Role nodes').getByRole('button', { name: /Frontend Engineering Intern/ }).click();
     await expect(page.getByLabel('Evidence connections').getByText(/React → Required skills/)).toBeVisible();
+    await page.getByRole('button', { name: 'Practice interview for this role' }).click();
+    await expect(page.getByRole('heading', { name: 'Discover jobs' })).toBeVisible();
+    await expect(page.getByText('Interview practice', { exact: true })).toBeVisible();
+    await nav('Intelligence');
     await nav('Analytics');
     await page.getByLabel('Activity period').selectOption('7');
     await page.locator('.impact-chart button').first().click();
