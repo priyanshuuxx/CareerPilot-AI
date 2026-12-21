@@ -65,7 +65,7 @@ export function Recruiters({ jobs, api, perform, busy }: Controls & { jobs: List
       <button className="secondary" disabled={busy}>Find published addresses</button>
     </form>}
     <label className="search">Search contacts<input value={filter} onChange={event => setFilter(event.target.value)} /></label>
-    {!contacts ? <p role="status">Loading contacts…</p> : !visible?.length && <p>No matching contacts.</p>}
+    {!contacts ? <p role="status">Loading contacts…</p> : !visible?.length && <p role="status">No matching contacts.</p>}
     {visible?.map(contact => <article className="form" key={contact.id}>
       <h3>{contact.name || contact.email} · {contact.company}</h3>
       <p>{contact.email} · {label(contact.source)} · Verification pending</p>
@@ -121,7 +121,7 @@ function CompanyPanel({ job, api, perform, busy }: Controls & { job: Listing }) 
 export function CompanyIntelligence({ jobs, ...controls }: Controls & { jobs: Listing[] }) {
   const [selected, setSelected] = useState('');
   const job = jobs.find(entry => entry.id === selected) ?? jobs[0];
-  if (!job) return <div className="empty">Import a listing to check its company.</div>;
+  if (!job) return <div className="empty" role="status">Import a listing to check its company.</div>;
   return <>
     <label className="search">Company listing<select value={job.id} onChange={event => setSelected(event.target.value)}>
       {jobs.map(item => <option key={item.id} value={item.id}>{item.company} · {item.title}</option>)}
@@ -154,7 +154,7 @@ export function Activity({ api, perform, busy }: Controls) {
       </select></label>
       <button className="secondary" disabled={busy} onClick={() => void perform(load)}>Refresh replay</button>
     </div>
-    {!events ? <p role="status">Loading activity…</p> : !events.length && <p>Run a fit or company check to record activity.</p>}
+    {!events ? <p role="status">Loading activity…</p> : !events.length && <p role="status">Run a fit or company check to record activity.</p>}
     {events?.filter(event => !step || event.step === step).map(event => <EventCard key={event.id} event={event} />)}
   </>;
 }
@@ -352,7 +352,7 @@ export function CareerGraph({ skills, missingSkills = [], opportunities, project
       </section>
       <section aria-label="Role nodes"><h3>Linked roles</h3>{connected.slice(0, 14).map(job => <button className="secondary" key={job.id}
         aria-pressed={activeJob?.id === job.id} onClick={() => setJobId(job.id)}>{job.title} · {job.company}</button>)}
-      {connected.length === 0 && <p>No evidence links for this skill.</p>}</section>
+    {connected.length === 0 && <p role="status">No evidence links for this skill.</p>}</section>
       <section aria-label="Evidence connections"><h3>Evidence</h3>
         {activeJob ? <>
           <ul>{activeJob.keywords.filter(entry => !node || entry.skill === node).map(entry =>
