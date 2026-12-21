@@ -69,6 +69,11 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await page.getByRole('button', { name: 'Save tracking details' }).click();
     await expect(page.getByRole('article').locator('.badge').getByText('Interview scheduled', { exact: true })).toBeVisible();
     await page.getByLabel('Status filter').selectOption('interview_scheduled');
+    const lifecycleOptions = await page.getByLabel('Status filter').locator('option').allTextContents();
+    expect(lifecycleOptions).toEqual(expect.arrayContaining([
+      'Discovered', 'Eligible', 'Ready', 'Awaiting approval', 'Applied', 'Replied',
+      'Assessment', 'Shortlisted', 'Interview scheduled', 'Offer received', 'Rejected', 'Withdrawn', 'Blocked',
+    ]));
     await page.getByRole('button', { name: 'Prepare follow-up draft' }).click();
     await expect(page.getByLabel('Follow-up draft')).toHaveValue(/following up/);
     const card = page.getByRole('article').filter({ hasText: 'Frontend Engineering Intern' }).locator('..');
@@ -194,6 +199,8 @@ test('workspace controls persist across reloads and show honest empty states', a
     expect((await exported).suggestedFilename()).toBe('careerpilot-export.json');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByLabel('Go to page').selectOption('Saved jobs');
+    await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
+    await page.goto('/?page=Saved%20jobs');
     await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible();
