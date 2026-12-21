@@ -21,6 +21,8 @@
 - [x] Implement persisted company checks, contacts, application assistance, and tracker outcomes
 - [x] Implement evidence-backed AI tasks, resume reviews, and activity replay. Live calls still require credentials
 - [x] Expand ranking, graph, analytics, and automation controls
+- [x] Add missing-skill graph nodes linked to persisted opportunity evidence
+- [x] Verify automation run-now and failed-run retry branches in Chrome
 - [x] Visit all implemented pages in Chrome and document exact control coverage
 - [x] Verify local clean install, migrations, image startup and restart, and provider contracts
 - [x] Write the requirement-by-requirement audit and update the handoff

@@ -12,7 +12,7 @@ The prior uncommitted feature work was preserved and verified against the sixth 
 
 Recent changes include an email workspace for tracked metadata, follow-up drafts, advisory subject categorization, candidate-confirmed PDF profile suggestions, practice answer feedback, approval-gated cover-letter PDF export, AI resume hints, and optional LEI disambiguation. The expanded Chrome and service suites cover these features at varying depths. See [Interaction audit](docs/INTERACTION_AUDIT.md) and [Testing](docs/TESTING.md).
 
-Local application remains at [localhost:5173](http://localhost:5173) on the existing Compose PostgreSQL and Redis. Live Gmail and OpenAI credentials are absent. The organizer's public page confirms the program format. Detailed judging and submission instructions still require the participant materials. Continue with the first open item in [TASKS](TASKS.md) and consult the row-level [Master requirements audit](docs/MASTER_REQUIREMENTS_AUDIT.md).
+Local application remains at [localhost:5173](http://localhost:5173) on the existing Compose PostgreSQL and Redis. Live Gmail and OpenAI credentials are absent. The latest implementation checkpoints are `63c6473` (automation run/retry verification) and `9a9cec3` (career graph gap nodes and compensation normalization). The audit now records 67 verified, 52 partial, 8 missing and 5 externally blocked rows. The organizer's public page confirms the program format; detailed judging and submission instructions still require participant materials. Continue with the first open item in [TASKS](TASKS.md) and consult the row-level [Master requirements audit](docs/MASTER_REQUIREMENTS_AUDIT.md).
 
 ### Earlier local checkpoint
 
