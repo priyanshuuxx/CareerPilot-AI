@@ -16,6 +16,9 @@ it.skipIf(!redis)('shares one scheduler and one global job slot between worker p
   // being torn down. It is not a workflow failure, but must be observed so
   // Vitest does not classify clean teardown as an unhandled rejection.
   inspection.on('error', () => undefined);
+  // BullMQ removes its own listener while closing; retain a terminal observer
+  // on the underlying ioredis client for late socket-close rejections.
+  (await inspection.client).on('error', () => undefined);
   const processes: Awaited<ReturnType<typeof startGmailSyncWorker>>[] = [];
   try {
     processes.push(await startGmailSyncWorker(db, redis!, name));
