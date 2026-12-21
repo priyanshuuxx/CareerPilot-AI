@@ -28,3 +28,12 @@ Use imported job descriptions and deterministic eligibility rules as the first w
 - Limit OpenAI retry to short, explicit transient rejections. A timeout or uncertain billing outcome does not trigger an automatic second request. Capture actual reported model tokens and elapsed time once credentials are configured.
 - Deduplicate CSV imports before the Prisma write. Existing fingerprints and canonical Greenhouse or Lever identities are checked per owner, repeated rows in one batch are counted as duplicates, and a duplicate cannot abort a fresh row in the same upload.
 - Apply a bounded in-memory write limiter to API mutations. Authentication retains its tighter limit, origin checks remain in place, and the response includes `Retry-After` when a client exceeds 120 writes in one minute. A distributed limiter is still required for multi-instance deployment.
+
+## Applicability decisions for the eight missing technology or source rows
+
+- CP-002 and CP-005 remain architectural deviations. Native controls, CSS, and HTML meters provide the tested accessible surface without adding a utility CSS or animation dependency. The audit and completion matrix keep the original requested stack visible.
+- CP-007 remains deferred because the product has no requirement for a live multi-user feed. Activity replay is persisted and refreshable, and adding a socket channel would increase deployment and authorization surface without improving the single-candidate workflow.
+- CP-009 remains deferred because deterministic evidence matching is the current safety gate. pgvector is available in the database image, but an embedding model, migration, distance threshold, and independent validation set are required before semantic similarity could influence a candidate decision.
+- CP-015 remains deferred because Calendar access is outside the demonstrated job-screening and application-approval lifecycle and would require a separate OAuth scope and permission review.
+- CP-018 remains a test-stack deviation. The browser suite and API contract tests cover the current product entry points. Adding React Testing Library without component-level seams would create shallow duplication rather than stronger acceptance evidence.
+- CP-029 and CP-030 remain source-policy boundaries. Direct scraping of LinkedIn, company sites, and named job boards requires provider permission, changing parsers, and legal or terms-of-service review. CareerPilot supports permitted Greenhouse and Lever readers plus attributed CSV or pasted text until those provider agreements exist.

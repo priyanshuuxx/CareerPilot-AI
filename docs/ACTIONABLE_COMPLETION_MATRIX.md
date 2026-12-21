@@ -1,5 +1,5 @@
 # Actionable completion matrix
-Generated from the 132-row master audit at checkpoint `f9622d8`. The matrix lists every row that is not currently fully verified. Statuses are copied from the audit. `High` prioritizes live-provider, release, authorization, data-isolation, and competition-readiness gaps. The owner names a workstream, not a claim that the work is complete.
+Generated from the 132-row master audit at checkpoint `f9622d8`. The matrix lists every row that is not currently fully verified. Statuses are copied from the audit. `High` prioritizes live-provider, release, authorization, data-isolation, and competition-readiness gaps. The owner names a workstream, not a claim that the work is complete. The eight rows marked `Missing` have applicability or architectural-deviation decisions recorded in [Decision Log](DECISION_LOG.md).
 
 | ID | Requirement | Current implementation | Remaining work | Priority | Owner | Acceptance and test | Evidence | Final status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
