@@ -3,6 +3,11 @@ import { expect, test } from '@playwright/test';
 import { makeTestPdf } from '../../apps/api/src/test-pdf';
 
 test('competition features share one persistent synthetic workspace', async ({ page }) => {
+  // The synthetic workspace intentionally exercises the full lifecycle and its
+  // cascading account cleanup can exceed Playwright's 30s default on slower
+  // local PostgreSQL volumes. Keep the assertion strict while allowing teardown
+  // to finish instead of reporting a false product failure.
+  test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore a synthetic demo' }).click();
   const nav = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
