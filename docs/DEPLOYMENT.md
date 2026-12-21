@@ -85,6 +85,6 @@ If Docker Hub is slow, the base image may be supplied through a digest-matched o
 
 ## Local semantic ranking
 
-Install `@huggingface/transformers@4.3.2` in the API workspace when provisioning an embedding-enabled build. Provision the model config, tokenizer files and `onnx/model_quantized.onnx` from the pinned [MiniLM revision](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/751bff37182d3f1213fa05d7196b954e230abad9) in a local directory. Set `LOCAL_EMBEDDING_MODEL_PATH` to the absolute path. The runtime uses local files only. The deployment retains deterministic ranking if the local runtime or index is unavailable.
+Provision the model config, tokenizer files and `onnx/model_quantized.onnx` from the pinned [MiniLM revision](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/751bff37182d3f1213fa05d7196b954e230abad9) in a local directory. Set `LOCAL_EMBEDDING_MODEL_PATH` to the absolute path. Install `@huggingface/transformers@4.3.2` in the API workspace, or set `LOCAL_EMBEDDING_PYTHON` to the absolute path of a Python 3.12 interpreter with `onnxruntime==1.23.2` and `tokenizers==0.22.2`. Both runtime paths read local model files. Deterministic ranking remains available when the model or index is unavailable.
 
 Run `node --env-file-if-exists=.env --import tsx scripts/semantic-benchmark.ts` with `LOCAL_EMBEDDING_MODEL_PATH` and `TEST_DATABASE_URL` pointed at a disposable pgvector database. The benchmark discloses its calibration and held-out fixture sizes, thresholds, errors and timings.

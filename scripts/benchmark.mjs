@@ -7,7 +7,7 @@ async function request(path, method = 'GET', body) {
   const started = performance.now();
   const response = await fetch(new URL(`/api${path}`, root), {
     method, signal: AbortSignal.timeout(5000),
-    headers: { ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
+    headers: { Origin: root.origin, ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }),
   });
   const durationMs = performance.now() - started;
@@ -40,7 +40,8 @@ const percentile = (values, q) => {
 try {
   const demo = await request('/auth/demo', 'POST');
   if (demo.response.status !== 201) throw Error('The local app must allow disposable synthetic workspaces.');
-  cookie = demo.response.headers.getSetCookie()[0].split(';')[0];
+  cookie = demo.response.headers.getSetCookie().find(value => value.startsWith('careerpilot_session='))?.split(';')[0];
+  if (!cookie) throw Error('Synthetic workspace did not return a session cookie');
   const session = await request('/profile');
   const profile = await request('/profile', 'PUT', { ...session.data, experienceYears: 1, rejectUnpaid: true });
   if (!profile.response.ok) throw Error('Synthetic profile setup failed');
@@ -87,6 +88,6 @@ try {
 } finally {
   if (cookie) {
     const removed = await request('/account', 'DELETE');
-    if (removed.response.status !== 204) throw Error('Synthetic account cleanup failed');
+    if (removed.response.status !== 204) throw Error(`Synthetic account cleanup failed (HTTP ${removed.response.status})`);
   }
 }

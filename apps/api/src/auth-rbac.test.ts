@@ -4,6 +4,9 @@ import { PrismaClient } from '@prisma/client';
 import { digest, hasRole, sessionToken } from './auth.js';
 import { makeApp } from './index.js';
 import { claimAgentExecution } from './agent-runtime.js';
+import { createServer } from 'node:http';
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe('administrative RBAC', () => {
   it('allows administrators to access candidate-scoped capabilities', () => {
@@ -14,7 +17,45 @@ describe('administrative RBAC', () => {
   });
 });
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+it.skipIf(!databaseUrl)('streams only owner activity created after the live connection opens', async () => {
+  const db = new PrismaClient({ datasourceUrl: databaseUrl });
+  const server = createServer(makeApp(db));
+  const abort = new AbortController();
+  const addresses = [`${crypto.randomUUID()}@example.test`, `${crypto.randomUUID()}@example.test`];
+  const token = sessionToken();
+  try {
+    const [owner, outsider] = await Promise.all(addresses.map(email => db.user.create({ data: { email, passwordHash: 'synthetic' } })));
+    await db.session.create({ data: { userId: owner.id, tokenHash: digest(token), expiresAt: new Date(Date.now() + 60_000) } });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('Test server port unavailable');
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/events`, {
+      headers: { Cookie: `careerpilot_session=${token}` },
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(6500)]),
+    });
+    expect(response.status).toBe(200);
+    await db.notification.createMany({ data: [
+      { userId: owner.id, kind: 'fixture', message: 'Owner-only event' },
+      { userId: outsider.id, kind: 'fixture', message: 'Other-account event' },
+    ] });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let received = '';
+    while (!received.includes('Owner-only event')) {
+      const item = await reader.read();
+      if (item.done) break;
+      received += decoder.decode(item.value, { stream: true });
+    }
+    expect(received).toContain('Owner-only event');
+    expect(received).not.toContain('Other-account event');
+  } finally {
+    abort.abort();
+    server.closeAllConnections();
+    server.close();
+    await db.user.deleteMany({ where: { email: { in: addresses } } });
+    await db.$disconnect();
+  }
+}, 10_000);
 
 it.skipIf(!databaseUrl)('enforces roles and replay ownership across API instances', async () => {
   const db = new PrismaClient({ datasourceUrl: databaseUrl });

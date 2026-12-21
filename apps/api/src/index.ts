@@ -248,21 +248,50 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/events', wrap(async (req, res) => {
     const after = z.iso.datetime().safeParse(req.query.after).success ? new Date(String(req.query.after)) : new Date(Date.now() - 60_000);
     const userId = owner(res).id;
-    const [decisions, notifications, audit] = await Promise.all([
-      db.decisionEvent.findMany({ where: { job: { userId }, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
-      db.notification.findMany({ where: { userId, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
-      db.auditLog.findMany({ where: { userId, createdAt: { gt: after } }, orderBy: { createdAt: 'asc' }, take: 100 }),
-    ]);
-    const events: CareerEvent[] = [
-      ...decisions.map(item => ({ id: item.id, type: 'decision', createdAt: item.createdAt, data: { jobId: item.jobId, step: item.step, outcome: item.outcome } })),
-      ...notifications.map(item => ({ id: item.id, type: 'notification', createdAt: item.createdAt, data: { kind: item.kind, message: item.message } })),
-      ...audit.map(item => ({ id: item.id, type: 'audit', createdAt: item.createdAt, data: { action: item.action, entity: item.entity, entityId: item.entityId } })),
-    ].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
+    type Cursor = { createdAt: Date; id: string };
+    const cursors: Partial<Record<CareerEvent['type'], Cursor>> = {};
+    const orderBy = [{ createdAt: 'asc' }, { id: 'asc' }] as const;
+    function since(type: CareerEvent['type']) {
+      const cursor = cursors[type];
+      return cursor ? { OR: [{ createdAt: { gt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { gt: cursor.id } }] }
+        : { createdAt: { gt: after } };
+    }
+    async function readEvents(): Promise<CareerEvent[]> {
+      const [decisions, notifications, audit] = await Promise.all([
+        db.decisionEvent.findMany({ where: { job: { userId }, ...since('decision') }, orderBy: [...orderBy], take: 100 }),
+        db.notification.findMany({ where: { userId, ...since('notification') }, orderBy: [...orderBy], take: 100 }),
+        db.auditLog.findMany({ where: { userId, ...since('audit') }, orderBy: [...orderBy], take: 100 }),
+      ]);
+      const events: CareerEvent[] = [
+        ...decisions.map(item => ({ id: item.id, type: 'decision' as const, createdAt: item.createdAt, data: { jobId: item.jobId, step: item.step, outcome: item.outcome } })),
+        ...notifications.map(item => ({ id: item.id, type: 'notification' as const, createdAt: item.createdAt, data: { kind: item.kind, message: item.message } })),
+        ...audit.map(item => ({ id: item.id, type: 'audit' as const, createdAt: item.createdAt, data: { action: item.action, entity: item.entity, entityId: item.entityId } })),
+      ];
+      for (const item of events) cursors[item.type] = { id: item.id, createdAt: item.createdAt };
+      return events.sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
+    }
+    const initial = await readEvents();
     res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    for (const event of events) res.write(formatSseEvent(event));
+    res.flushHeaders();
+    for (const event of initial) res.write(formatSseEvent(event));
     if (String(req.query.once) === 'true') return res.end();
-    const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 15000);
-    req.on('close', () => clearInterval(heartbeat));
+    let timer: ReturnType<typeof setTimeout>;
+    const tokenHash = digest(tokenFrom(req)!);
+    const poll = async () => {
+      try {
+        const active = await db.session.findUnique({ where: { tokenHash }, select: { expiresAt: true } });
+        if (!active || active.expiresAt <= new Date()) return void res.end();
+        const events = await readEvents();
+        if (res.destroyed || res.writableEnded) return;
+        if (!events.length) res.write(': keep-alive\n\n');
+        else for (const event of events) res.write(formatSseEvent(event));
+        timer = setTimeout(() => void poll(), 3000);
+      } catch {
+        res.end();
+      }
+    };
+    timer = setTimeout(() => void poll(), 3000);
+    res.on('close', () => clearTimeout(timer));
   }));
   app.get('/api/automation-policy', wrap(async (_req, res) => {
     const policy = await db.automationPolicy.upsert({ where: { userId: owner(res).id }, create: { userId: owner(res).id }, update: {} });
