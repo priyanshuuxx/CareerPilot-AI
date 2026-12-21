@@ -1,4 +1,4 @@
-import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
+import { Activity, EmailWorkspace, NotificationsPanel, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
@@ -426,6 +426,7 @@ export default function App() {
       <header><h1 ref={headingRef} tabIndex={-1}>{page}</h1><div className="headerRight">{session.demo && <span className="badge amber">Synthetic demo</span>}<button className="primary" onClick={openImport}><Plus size={16} /> Import a job</button></div></header>
       {messages}
       {page === 'Overview' && <>
+        <NotificationsPanel api={api} perform={perform} busy={busy} />
         {session.demo && <section className="demo-route" aria-label="Guided demo">
           <div><h2>Explore a synthetic application</h2><p>Compare the three seeded listings, then walk a draft through approval and a simulated response.</p></div>
           <div className="actionRow">

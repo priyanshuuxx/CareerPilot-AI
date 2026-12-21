@@ -519,3 +519,26 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
     </Card>)}</Stack>
   </section>;
 }
+
+type NotificationItem = { id: string; kind?: string; title?: string; message?: string; readAt?: string | null; createdAt: string };
+
+/** Owner-scoped notification center with explicit loading, empty and failure states. */
+export function NotificationsPanel({ api, perform, busy }: Controls) {
+  const [items, setItems] = useState<NotificationItem[]>();
+  const [error, setError] = useState('');
+  const load = async () => { setError(''); try { setItems(await api<NotificationItem[]>('/notifications')); } catch (failure) {
+    const message = failure instanceof Error ? failure.message : 'Notifications could not be loaded'; setError(message); throw failure;
+  } };
+  useEffect(() => { void load().catch(() => undefined); }, [api]);
+  return <section className="form" aria-labelledby="notification-heading">
+    <div className="sectionHead"><h2 id="notification-heading">Notifications</h2>
+      <button className="secondary" type="button" disabled={busy} onClick={() => void perform(load)}>Refresh notifications</button></div>
+    {error && <p role="alert">{error}</p>}
+    {!items && !error && <div className="loading-skeleton" role="status" aria-label="Loading notifications"><span /><span /><span /></div>}
+    {items && !items.length && <p role="status">No notifications yet.</p>}
+    {items && items.length > 0 && <ul className="notification-list">{items.map(item => <li key={item.id} className={item.readAt ? 'notification read' : 'notification'}>
+      <div><strong>{item.title ?? label(item.kind ?? 'notification')}</strong><p>{item.message ?? 'CareerPilot recorded an update.'}</p><small>{new Date(item.createdAt).toLocaleString()}</small></div>
+      {!item.readAt && <button className="secondary" type="button" disabled={busy} onClick={() => void perform(async () => { await api(`/notifications/${item.id}/read`, 'PATCH'); await load(); })}>Mark read</button>}
+    </li>)}</ul>}
+  </section>;
+}

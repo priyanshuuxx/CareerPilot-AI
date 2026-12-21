@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Button, Card } from './ui-primitives';
-import { Activity, type Api } from './workspace-tools';
+import { Activity, NotificationsPanel, type Api } from './workspace-tools';
 import { pageFromUrl } from './ui';
 import { waitFor } from '@testing-library/react';
 
@@ -42,5 +42,18 @@ describe('accessible workspace primitives', () => {
     expect(screen.getByText(/Company check · Matched/)).toBeVisible();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh replay' }));
     expect(screen.getByRole('status')).toHaveTextContent('Activity replay refreshed.');
+  });
+
+  it('exposes notification loading, empty and mark-read states', async () => {
+    const calls: string[] = [];
+    const api = async <T,>(path: string): Promise<T> => {
+      calls.push(path);
+      return (path === '/notifications' ? [{ id: 'n1', title: 'Reply detected', message: 'Synthetic reply', createdAt: new Date().toISOString() }] : undefined) as T;
+    };
+    render(<NotificationsPanel api={api as Api} perform={async action => action()} busy={false} />);
+    expect(screen.getByRole('status', { name: 'Loading notifications' })).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Reply detected')).toBeVisible());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mark read' }));
+    await waitFor(() => expect(calls).toContain('/notifications/n1/read'));
   });
 });
