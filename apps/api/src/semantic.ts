@@ -9,6 +9,22 @@ export type EmbeddingProvider = {
   embed: (text: string) => Promise<readonly number[]>;
 };
 
+type EmbeddingsResponse = { data?: Array<{ embedding?: unknown }> };
+
+export function openAiEmbeddingProvider(options: { apiKey: string; model?: string; endpoint?: string; fetcher?: typeof fetch }): EmbeddingProvider {
+  const apiKey = z.string().trim().min(1).parse(options.apiKey);
+  const model = embeddingModelSchema.parse(options.model ?? 'text-embedding-3-small');
+  const endpoint = z.url().parse(options.endpoint ?? 'https://api.openai.com/v1/embeddings');
+  const fetcher = options.fetcher ?? fetch;
+  return { model, embed: async text => {
+    const input = z.string().trim().min(1).max(100_000).parse(text);
+    const response = await fetcher(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input, dimensions: EMBEDDING_DIMENSIONS, encoding_format: 'float' }) });
+    if (!response.ok) throw new Error(`Embedding provider returned ${response.status}`);
+    const payload = (await response.json()) as EmbeddingsResponse;
+    return validateEmbedding(z.array(z.number().finite()).parse(payload.data?.[0]?.embedding));
+  } };
+}
+
 export function vectorLiteral(values: readonly number[]) {
   const embedding = embeddingSchema.parse(values);
   return `[${embedding.join(',')}]`;

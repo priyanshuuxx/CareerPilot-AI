@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBEDDING_DIMENSIONS, cosineDistanceSql, createEmbedding, evaluateSemanticRanking, similaritySearchSql, vectorLiteral } from './semantic.js';
+import { EMBEDDING_DIMENSIONS, cosineDistanceSql, createEmbedding, evaluateSemanticRanking, openAiEmbeddingProvider, similaritySearchSql, vectorLiteral } from './semantic.js';
 
 describe('semantic embedding boundary', () => {
   it('validates provider output and serializes a pgvector literal', async () => {
@@ -19,5 +19,15 @@ describe('semantic embedding boundary', () => {
     expect(similaritySearchSql()).toContain('WHERE "userId" = $1');
     expect(similaritySearchSql()).toContain('ORDER BY "embedding" <=> $2::vector');
     expect(evaluateSemanticRanking([{ expected: 'job-a', ranked: ['job-a', 'job-b'] }, { expected: 'job-b', ranked: ['job-c', 'job-b'] }])).toEqual({ cases: 2, hits: 2, recallAtK: 1 });
+  });
+
+  it('calls an OpenAI-compatible embedding endpoint with validated dimensions', async () => {
+    const values = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, index) => index / EMBEDDING_DIMENSIONS);
+    let request: Request | undefined; let requestBody = '';
+    const provider = openAiEmbeddingProvider({ apiKey: 'synthetic-key', endpoint: 'https://provider.example.test/v1/embeddings', fetcher: async (input, init) => { request = new Request(input, init); requestBody = String(init?.body ?? ''); return new Response(JSON.stringify({ data: [{ embedding: values }] }), { status: 200 }); } });
+    const result = await createEmbedding(provider, 'React evidence');
+    expect(result.dimensions).toBe(EMBEDDING_DIMENSIONS);
+    expect(request?.headers.get('authorization')).toBe('Bearer synthetic-key');
+    expect(JSON.parse(requestBody)).toMatchObject({ model: 'text-embedding-3-small', dimensions: EMBEDDING_DIMENSIONS });
   });
 });
