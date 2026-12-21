@@ -9,7 +9,7 @@ describe('agent replay traces', () => {
     process.env.OPENAI_API_KEY = 'test-key'; process.env.OPENAI_MODEL = 'test-model';
     try {
       const result = await runGroundedAi('eligibility', [{ id: 'E1', text: 'React' }], fetcher);
-      expect(result.toolTrace).toEqual([{ tool: 'retrieve_evidence', input: { ids: ['E1'] }, outputCount: 1 }]);
+      expect(result.toolTrace).toEqual([{ tool: 'retrieve_evidence', input: { ids: ['E1'] }, outputCount: 1, outputIds: ['E1'] }]);
       expect(parseAi(payload, [{ id: 'E1', text: 'React' }]).items[0].evidence[0].id).toBe('E1');
     } finally { process.env.OPENAI_API_KEY = oldKey; process.env.OPENAI_MODEL = oldModel; }
   });
