@@ -457,21 +457,28 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
   const [data, setData] = useState<{ demo: boolean; entries: { id: string; status: string; recipient?: string; gmailThreadId?: string; gmailReplyId?: string;
     followUpAt?: string; job: { title: string; company: string } }[] }>();
   const [error, setError] = useState('');
-  const load = async () => { setData(await api('/mailbox')); setError(''); };
+  const [message, setMessage] = useState('');
+  const load = async () => {
+    setError('');
+    try { setData(await api('/mailbox')); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Email workspace could not be loaded'); throw failure; }
+  };
   useEffect(() => { void load().catch(failure => setError(String(failure.message))); }, [api]);
   return <section className="form">
     <h2>Tracked correspondence</h2>
     <p>This workspace shows application threads and reply evidence. It reads no message bodies.</p>
-    <button className="secondary" disabled={busy} onClick={() => void perform(load)}>Refresh email workspace</button>
+    <button className="secondary" disabled={busy} onClick={() => void perform(async () => { await load(); setMessage('Email workspace refreshed.'); })}>Refresh email workspace</button>
     {error && <p role="alert">{error}</p>}
-    {data?.entries.length === 0 && <p>{data.demo ? 'Simulate a recruiter reply in Applications to see it here.' : 'Send an approved Gmail application to track its thread here.'}</p>}
+    {message && <p role="status">{message}</p>}
+    {!data && !error && <div className="loading-skeleton" role="status" aria-label="Loading tracked correspondence"><span /><span /><span /></div>}
+    {data?.entries.length === 0 && <p role="status">{data.demo ? 'Simulate a recruiter reply in Applications to see it here.' : 'Send an approved Gmail application to track its thread here.'}</p>}
     {data?.entries.map(item => <article className="evidence-card" key={item.id}>
       <h3>{item.job.title} · {item.job.company}</h3>
       <p>{data.demo ? 'Synthetic recruiter correspondence' : item.gmailReplyId ? 'Tracked reply detected' : 'Gmail thread tracked'} · {label(item.status)}</p>
       {item.recipient && <p>Recipient {item.recipient}</p>}
       {item.followUpAt && <p>Follow-up {item.followUpAt.slice(0, 10)}</p>}
-      {item.gmailThreadId && <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
-        await api(`/applications/${item.id}/gmail/sync`, 'POST'); await load();
+      {item.gmailThreadId && <button className="secondary" disabled={busy} aria-label={`Check tracked reply for ${item.job.title}`} onClick={() => void perform(async () => {
+        await api(`/applications/${item.id}/gmail/sync`, 'POST'); await load(); setMessage('Tracked reply checked.');
       })}>Check tracked reply</button>}
     </article>)}
   </section>;
