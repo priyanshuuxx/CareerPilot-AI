@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-const endpoint = 'https://api.openai.com/v1/responses';
+const defaultEndpoint = 'https://api.openai.com/v1/responses';
 const retryStatuses = new Set([429, 502, 503, 504]);
 const retryableRejection = /^(?:rate_limit_exceeded|server_error|overloaded)$/;
 const capacity = 300_000;
@@ -27,9 +27,12 @@ async function readResponse(response: Response) {
 
 export async function openAiResponse(body: object, fetcher: typeof fetch = fetch, timeoutMs = 20_000) {
   const signal = AbortSignal.timeout(timeoutMs);
+  const endpoint = new URL(process.env.OPENAI_BASE_URL?.trim() || defaultEndpoint).toString().replace(/\/$/, '') + '/responses';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (process.env.OPENAI_API_KEY?.trim()) headers.Authorization = `Bearer ${process.env.OPENAI_API_KEY}`;
   const request: RequestInit = {
     method: 'POST', redirect: 'error', signal,
-    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   };
   let response = await fetcher(endpoint, request);
