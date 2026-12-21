@@ -13,7 +13,7 @@ Use Node.js 24, PostgreSQL 16, and Poppler. Redis is required for scheduled disc
 | `WEB_ORIGIN` | Exact browser origin, including port if applicable |
 | `SERVE_WEB` | Set to `true` to serve the built frontend and API on the same origin |
 | `ALLOW_DEMO` | Set to `false` to disable creating synthetic workspaces |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional OpenAI Responses API credentials and model |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional OpenAI Responses API credentials and model. Current recommended model: `gpt-5.4-mini` (Responses, function calling and Structured Outputs supported). |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | Optional Google OAuth web-client credentials |
 | `GMAIL_REDIRECT_URI` | Registered URL ending in `/api/gmail/callback`, through the browser origin |
 | `GMAIL_TOKEN_KEY` | Secret containing 64 hexadecimal characters. Generate with `openssl rand -hex 32` |
@@ -71,7 +71,7 @@ Configure values in the server secret store. In a private local workspace, use t
 
 | Provider | Required | Live verification |
 | --- | --- | --- |
-| OpenAI | `OPENAI_API_KEY` from a project authorized to use the Responses API and `OPENAI_MODEL` with Structured Outputs support | Execute one authorized test for each task using synthetic evidence. Optional `OPENAI_INPUT_USD_PER_MILLION` and `OPENAI_OUTPUT_USD_PER_MILLION` provide cost estimates |
+| OpenAI | `OPENAI_API_KEY` from a project authorized to use the Responses API and `OPENAI_MODEL` with Structured Outputs support | Recommended current configuration: `OPENAI_MODEL=gpt-5.4-mini`, `OPENAI_INPUT_USD_PER_MILLION=1.50`, `OPENAI_OUTPUT_USD_PER_MILLION=9.00`. Verify prices at the official pricing page before enabling billing. Execute one authorized test for each task using synthetic evidence. |
 | Gmail | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, exact `GMAIL_REDIRECT_URI`, and a generated `GMAIL_TOKEN_KEY` | Enable Gmail API, add the test Google account to the OAuth consent configuration, then authorize that account in the browser. A separate explicit authorization and a controlled recipient are required for a live test email |
 | Google Calendar | `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, exact `GOOGLE_CALENDAR_REDIRECT_URI`, and a separate generated `GOOGLE_CALENDAR_TOKEN_KEY` | Enable Calendar API, add the controlled Google test account, and connect it from Integrations. Explicit approval is required to create, update, or remove a synthetic event in the test calendar |
 
