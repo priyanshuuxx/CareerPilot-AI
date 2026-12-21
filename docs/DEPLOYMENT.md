@@ -45,6 +45,8 @@ Open **Integrations** and connect Gmail. Test using a controlled recipient only 
 
 CI config includes lint, typecheck, schema comparison, PostgreSQL and Redis tests, production build, Chromium, dependency audit and image restart checks. The Linux ARM64 image passed locally with a new database and Redis. The Docker health check probes the internal `/api/health` endpoint. Staging checks for backup restore, OAuth consent and scopes, and public TLS remain open. [Local release evidence](../TEST_RESULTS.md)
 
+For a split deployment, run the API and worker as separate processes. The worker entry point is `npm run start:worker`; it owns BullMQ discovery consumers and runs bounded audit/notification retention at startup and daily thereafter. Compose exposes the optional worker under the `worker` profile (`docker compose --profile worker up --build`). Keep the API health check and worker liveness/log monitoring separate so a failed worker cannot make the HTTP process appear healthy. Roll back by pinning both processes to the previous image digest, restoring the pre-migration PostgreSQL backup when required, and restarting the worker only after the API schema is compatible.
+
 ## Browser-assisted preview
 
 Approve a draft, open **Prepare browser handoff**, and download the form plan. Keep the file private because it contains candidate information. Use copy and paste on unsupported sites. On a site that permits assistance, use the local preview helper:
