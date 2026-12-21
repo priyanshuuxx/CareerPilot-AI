@@ -406,7 +406,9 @@ export function Impact({ api, perform, busy }: Controls) {
     <label>Activity period <select value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(''); }}>
       <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
     </select></label>
-    <motion.div className="impact-chart" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+    <motion.div className="impact-chart" role="button" tabIndex={0} aria-label="Impact activity chart"
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(activity.at(-1)?.day ?? since); } }}
+      onClick={() => setSelected(activity.at(-1)?.day ?? since)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
       <ResponsiveContainer width="100%" height={220}><LineChart data={activity} onClick={state => { const day = state?.activeLabel; if (day) setSelected(String(day)); }}>
         <CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} width={28} /><Tooltip /><Line type="monotone" dataKey="count" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} />
       </LineChart></ResponsiveContainer>

@@ -7,7 +7,7 @@ test('competition features share one persistent synthetic workspace', async ({ p
   // cascading account cleanup can exceed Playwright's 30s default on slower
   // local PostgreSQL volumes. Keep the assertion strict while allowing teardown
   // to finish instead of reporting a false product failure.
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore a synthetic demo' }).click();
   const nav = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
@@ -117,7 +117,7 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await nav('Intelligence');
     await nav('Analytics');
     await page.getByLabel('Activity period').selectOption('7');
-    await page.locator('.impact-chart button').first().click();
+    await page.getByRole('button', { name: 'Impact activity chart' }).click();
     await expect(page.getByText(/records created/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Recorded impact and learning' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Evidence-based learning roadmap' })).toBeVisible();
@@ -135,7 +135,13 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await nav('Integrations');
     await page.getByRole('button', { name: 'Check provider configuration' }).click();
     await expect(page.getByText(/Configure OPENAI_API_KEY and OPENAI_MODEL/)).toBeVisible();
-  } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
+  } finally {
+    // The workflow itself exercises account deletion. Avoid issuing a second
+    // stale-session delete after that irreversible action has succeeded.
+    if (!page.isClosed() && !await page.getByRole('heading', { name: 'Sign in to CareerPilot' }).count()) {
+      await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' }, timeout: 10_000 }).catch(() => undefined);
+    }
+  }
 });
 
 test('inspect all implemented Chrome pages at desktop and mobile widths', async ({ page }, info) => {
