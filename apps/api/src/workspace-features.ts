@@ -210,6 +210,10 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       ...history.map(row => `Recorded application status ${row.status}: ${row._count._all}`),
     ].map((text, index) => ({ id: `E${index + 1}`, text: text.slice(0, 500) }));
     if (!account.demo && !aiAvailable()) return res.status(503).json({ error: 'Configure the OpenAI provider to generate model-assisted insights' });
+    const execution = await db.agentExecution.create({ data: {
+      userId: account.id, agent: task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility',
+      action: task, status: 'running', metadata: { jobId: job.id, resumeId: resumeId ?? null, source: account.demo ? 'synthetic' : 'openai' },
+    } });
     try {
       const result = account.demo ? {
         items: [{
@@ -225,10 +229,13 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         durationMs: Date.now() - started, model: account.demo ? null : process.env.OPENAI_MODEL,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
         detail: { source, estimatedCostUsd: account.demo ? null : estimateCost(result.inputTokens, result.outputTokens),
-          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })) },
+          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: result.toolTrace ?? [] },
       } });
+      await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
+        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null } } });
       return res.json({ ...result, source });
     } catch {
+      await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'failed', error: 'Model output was unavailable or could not be grounded.', finishedAt: new Date(), durationMs: Date.now() - started } });
       await db.decisionEvent.create({ data: { jobId: job.id, step: task, outcome: 'provider_unavailable', durationMs: Date.now() - started, detail: {} } });
       return res.status(502).json({ error: 'Model output was unavailable or could not be grounded. Your draft and eligibility status were not changed.' });
     }
