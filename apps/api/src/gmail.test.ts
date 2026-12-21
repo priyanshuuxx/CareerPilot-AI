@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { makeMime, readThread, seal, sendMessage, threadEvidence, unseal } from './gmail.js';
+import { categorizeSubject, makeMime, readThread, seal, sendMessage, threadEvidence, unseal } from './gmail.js';
 
 it('encrypts a Gmail credential with account-bound authenticated encryption', () => {
   const key = randomBytes(32);
@@ -47,4 +47,12 @@ it('treats recognized recruiter subjects as advisory metadata signals', async ()
     }] });
   });
   expect(threadEvidence(thread, 'sent', 'recruiter@example.test')).toMatchObject({ category: 'possible_interview', replyId: 'reply' });
+});
+
+it('classifies common confirmation, interview, offer and rejection subjects conservatively', () => {
+  expect(categorizeSubject('We received your application')).toBe('possible_confirmation');
+  expect(categorizeSubject('Next steps: interview')).toBe('possible_interview');
+  expect(categorizeSubject('Congratulations, offer details')).toBe('possible_offer');
+  expect(categorizeSubject('We chose another candidate')).toBe('possible_rejection');
+  expect(categorizeSubject('Your application')).toBeUndefined();
 });

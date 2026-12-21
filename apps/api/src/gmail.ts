@@ -159,8 +159,9 @@ export function threadEvidence(thread: z.infer<typeof threadSchema>, sentId: str
 
 export function categorizeSubject(subject: string) {
   const clean = subject.replace(/^(?:(?:re|fwd?):\s*)+/i, '');
-  if (/\b(?:application (?:was )?unsuccessful|application update:.*(?:rejection|declined)|not moving forward|unable to proceed)\b/i.test(clean)) return 'possible_rejection';
-  if (/\b(?:interview invitation|schedule (?:an?|your) interview|interview availability|invite to interview)\b/i.test(clean)) return 'possible_interview';
-  if (/\b(?:application (?:received|confirmation)|confirmation of (?:your )?application|thank you for applying)\b/i.test(clean)) return 'possible_confirmation';
+  if (/\b(?:application (?:was )?unsuccessful|application update:.*(?:rejection|declined)|not moving forward|unable to proceed|we chose another|not selected)\b/i.test(clean)) return 'possible_rejection';
+  if (/\b(?:interview invitation|schedule (?:an?|your) interview|interview availability|invite to interview|next steps.*interview|would like to meet)\b/i.test(clean)) return 'possible_interview';
+  if (/\b(?:application (?:received|confirmation)|confirmation of (?:your )?application|thank you for applying|application submitted|we received your application)\b/i.test(clean)) return 'possible_confirmation';
+  if (/\b(?:offer|congratulations.*(?:offer|selected)|pleased to offer)\b/i.test(clean)) return 'possible_offer';
   return undefined;
 }
