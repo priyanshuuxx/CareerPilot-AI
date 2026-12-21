@@ -4,9 +4,11 @@ import { purgeExpiredAuditLogs } from './retention.js';
 describe('audit retention', () => {
   it('deletes only records older than the configured privacy window', async () => {
     const deleteMany = vi.fn().mockResolvedValue({ count: 3 });
+    const notificationDeleteMany = vi.fn().mockResolvedValue({ count: 2 });
     const now = new Date('2026-12-20T00:00:00.000Z');
-    await expect(purgeExpiredAuditLogs({ auditLog: { deleteMany } }, now, 90)).resolves.toEqual({ count: 3 });
+    await expect(purgeExpiredAuditLogs({ auditLog: { deleteMany }, notification: { deleteMany: notificationDeleteMany } }, now, 90)).resolves.toEqual({ audit: { count: 3 }, notifications: { count: 2 } });
     expect(deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: new Date('2026-09-21T00:00:00.000Z') } } });
+    expect(notificationDeleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: new Date('2026-09-21T00:00:00.000Z') }, readAt: { not: null } } });
   });
 
   it('rejects unsafe retention windows', async () => {
