@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 101 verified · 0 implemented but unverified · 26 partial · 0 missing · 5 externally blocked.**
+**132 requirements · 100 verified · 0 implemented but unverified · 27 partial · 0 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 

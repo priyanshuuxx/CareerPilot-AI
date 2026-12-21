@@ -1,6 +1,6 @@
 # Executable completion queue
 
-The master audit reconciles to 132 rows: 101 verified, 26 partial, 0 missing and 5 externally blocked. The [release tracker](COMPLETION_TRACKER.md) records the current implementation and acceptance gates. CP-129 was reopened because only the evidence tool emits a low-level trace. CP-029 and CP-092 are verified with focused source and UI acceptance tests.
+The master audit reconciles to 132 rows: 100 verified, 27 partial, 0 missing and 5 externally blocked. The [release tracker](COMPLETION_TRACKER.md) records the current implementation and acceptance gates. CP-129 was reopened because only the evidence tool emits a low-level trace. CP-029 is newly verified with focused source tests; CP-092 had an additional live-feed regression added.
 
 | Batch | Requirement IDs | Ownership | Acceptance |
 | --- | --- | --- | --- |
