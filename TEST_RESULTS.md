@@ -13,8 +13,9 @@ See [detailed coverage and environment](docs/TESTING.md), the [interaction audit
 | Focused qualification and graph regression | 22 passed, 1 Redis-gated skip via assessment, compensation, extraction and evidence suites. Covers degree/graduation alternatives and annual compensation normalization. |
 | Chrome end to end | Eight passed in 26.8 seconds. The 15-screen, two-width, two-theme matrix reported zero selected axe violations and zero horizontal overflows. |
 | Dependency advisories | `npm audit --audit-level=high` reported zero vulnerabilities. |
+| Production build | `npm run build` passed for API and Vite frontend; output 226.01 kB JavaScript / 13.67 kB CSS (67.80 kB / 3.79 kB gzipped). |
 | Authored benchmark | 14/14 expected decisions, 14/14 repeated imports rejected, 14/14 manual-to-CSV duplicate rejections. See [benchmark timings](docs/BENCHMARK.md). |
-| Local frontend performance | One Chrome navigation in the fresh checkout recorded 22.6 ms DOMContentLoaded and 23.0 ms load. A separate 100-request localhost health sample measured 73.52 ms p50, 74.83 ms p95, and 76.17 ms max. Build output was 223.20 kB JavaScript and 13.21 kB CSS, 67.16 kB and 3.65 kB gzipped. |
+| Local frontend/API performance | Chrome navigation recorded 22.7 ms DOMContentLoaded and 22.9 ms load. A fresh 100-request localhost health sample measured 53.33 ms p50, 53.86 ms p95, and 58.96 ms max. |
 | Outside this run | Live OpenAI and Gmail, third-party form compatibility, hosted CI, remote staging, production load and full screen-reader review. |
 
 The restricted-shell service run could not open loopback ports. The local network-enabled retry passed all tests. Docker initially returned an empty reply while forwarding the port before startup. The readiness retry now handles that transient state in CI. Earlier test records are preserved in [Verification](docs/TESTING.md).
