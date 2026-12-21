@@ -11,6 +11,7 @@ import { reviewPdf } from './resume-document.js';
 import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
 import { renderCareerIcs } from './calendar.js';
+import { budgetExceeded, type AgentName } from './agent-budget.js';
 
 const wrap = (handler: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -226,15 +227,20 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         }], inputTokens: undefined, outputTokens: undefined,
       } : await runGroundedAi(task, evidence);
       const source = account.demo ? 'synthetic' : 'openai';
+      const estimatedCostUsd = account.demo ? undefined : (estimateCost(result.inputTokens, result.outputTokens) ?? undefined);
+      const agent = task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility' as AgentName;
+      if (!account.demo && budgetExceeded(agent, { inputTokens: result.inputTokens, outputTokens: result.outputTokens, estimatedCostUsd })) {
+        await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'budget_exceeded', error: 'Configured agent token or cost budget exceeded.', finishedAt: new Date(), durationMs: Date.now() - started } });
+        return res.status(429).json({ error: 'Configured AI budget exceeded. Adjust the agent budget or try again later.' });
+      }
       await db.decisionEvent.create({ data: { jobId: job.id, step: task, outcome: source,
         durationMs: Date.now() - started, model: account.demo ? null : process.env.OPENAI_MODEL,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
-        detail: { source, estimatedCostUsd: account.demo ? null : estimateCost(result.inputTokens, result.outputTokens),
+        detail: { source, estimatedCostUsd: estimatedCostUsd ?? null,
           items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: 'toolTrace' in result ? result.toolTrace : [] },
       } });
-      const estimatedCostUsd = account.demo ? null : estimateCost(result.inputTokens, result.outputTokens);
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
-        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null, estimatedCostUsd } } });
+        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null, estimatedCostUsd: estimatedCostUsd ?? null, budget: agent } } });
       return res.json({ ...result, source });
     } catch {
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'failed', error: 'Model output was unavailable or could not be grounded.', finishedAt: new Date(), durationMs: Date.now() - started } });
