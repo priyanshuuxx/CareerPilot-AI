@@ -6,7 +6,7 @@ import { checkCompany, companyDomain, listingRecruiters } from './company.js';
 import { aiAvailable } from './interview-ai.js';
 import { estimateCost } from './openai-transport.js';
 import { aiTasks, runGroundedAi } from './grounded-ai.js';
-import { marketSignals, simulationStatus } from './impact.js';
+import { learningRoadmap, marketSignals, simulationStatus } from './impact.js';
 import { reviewPdf } from './resume-document.js';
 import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
@@ -143,10 +143,11 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       outcomes[application.status] = (outcomes[application.status] ?? 0) + 1;
     }
     const skills = marketSignals(jobs, candidate);
+    const roadmap = learningRoadmap(skills);
     const evaluated = eligibilityJobs.length;
     const drafts = decisionGroups.find(group => group.step === 'draft_preparation')?._count._all ?? 0;
     res.json({
-      demo, sampleJobs: jobs.length, sources, outcomes, skills,
+      demo, sampleJobs: jobs.length, sources, outcomes, skills, roadmap,
       activity: [...byDay].sort(([left], [right]) => left.localeCompare(right)).map(([day, count]) => ({ day, count })),
       evaluated, drafts, estimatedMinutes: evaluated * 2 + drafts * 4,
       estimateBasis: 'Illustrative estimate of two minutes per fit check and four minutes per prepared draft. No time study has been conducted.',

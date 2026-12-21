@@ -18,3 +18,16 @@ export function marketSignals(jobs: { id: string; description: string }[], candi
 export function simulationStatus(status: string) {
   return status === 'simulated' || status === 'simulated_reply';
 }
+
+export function learningRoadmap(signals: ReturnType<typeof marketSignals>) {
+  return signals.filter(signal => !signal.confirmed).slice(0, 5).map((signal, index) => ({
+    skill: signal.term,
+    priority: index + 1,
+    evidence: `${signal.count} distinct listing${signal.count === 1 ? '' : 's'} require or prefer this skill.`,
+    steps: [
+      `Review the fundamentals of ${signal.term} and document one takeaway.`,
+      `Build or extend a small project demonstrating ${signal.term}.`,
+      `Add only verified ${signal.term} evidence to your resume, then re-run the comparison.`,
+    ],
+  }));
+}
