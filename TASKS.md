@@ -28,6 +28,8 @@
 - [x] Restore PostgreSQL/Redis, apply migration 00900, and rerun the complete service suite (57 passing)
 - [x] Add persisted audit logs, approvals, email threads/messages, notifications and prompt-injection refusal
 - [x] Add named permission-safe adapters for supported manual job-board imports
+- [x] Harden assisted application handoff against sensitive fields and unexpected commitments
+- [x] Connect Career Intelligence Graph roles to interview practice and add evidence-backed learning roadmap generation
 - [x] Write the requirement-by-requirement audit and update the handoff
 
 ## Resumption verification
