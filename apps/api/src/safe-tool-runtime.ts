@@ -20,11 +20,18 @@ export type SafeToolContext = {
 const retrieveInput = z.object({ name: z.literal('retrieve_evidence'), arguments: z.object({ ids: z.array(z.string().min(1).max(120)).min(1).max(8) }) });
 type ToolCall = z.infer<typeof retrieveInput>;
 
-function timeout<T>(promise: Promise<T>, ms: number) {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Tool execution timed out')), ms)),
-  ]);
+async function timeout<T>(promise: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Tool execution timed out')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function executeSafeToolCall(call: unknown, context: SafeToolContext, options: { timeoutMs?: number } = {}): Promise<{ output: unknown[]; trace: ToolTrace }> {

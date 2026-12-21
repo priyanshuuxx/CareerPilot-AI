@@ -12,6 +12,26 @@ const password = 'OnlySyntheticTestPassword';
 afterAll(async () => { await db.$disconnect(); });
 
 describe.skipIf(!url)('PostgreSQL lifecycle', () => {
+  it('records opt-in policy approval and keeps custom answers and payment risks behind their guards', async () => {
+    const candidate = request.agent(app);
+    const email = `${crypto.randomUUID()}@example.test`;
+    try {
+      await candidate.post('/api/auth/register').send({ name: 'Policy Fixture', email, password }).expect(201);
+      await candidate.patch('/api/automation-policy').send({ autoApprove: true, allowedChannels: ['gmail'] }).expect(200);
+      const add = async (title: string, description: string) => (await candidate.post('/api/jobs')
+        .send({ title, description, company: 'Policy Fixture Co' }).expect(201)).body.id;
+      const jobId = await add('Policy role', 'We are hiring for a frontend engineering role.');
+      const { body } = await candidate.post('/api/applications').send({ jobId }).expect(201);
+      expect(body.status).toBe('approved');
+      expect(await db.approval.count({ where: { applicationId: body.id, action: 'auto_approve' } })).toBe(1);
+      const custom = await add('Custom role', 'We are hiring for a full-stack engineering role.');
+      const answer = await candidate.post('/api/applications').send({ jobId: custom, formAnswers: { availability: 'Monday' } }).expect(201);
+      expect(answer.body.status).toBe('awaiting_approval');
+      const unsafe = await add('Payment role', 'A registration fee is required before application review.');
+      await candidate.post('/api/applications').send({ jobId: unsafe }).expect(422);
+    } finally { await candidate.delete('/api/account'); }
+  });
+
   it('isolates accounts, persists profiles and jobs, blocks duplicates and deletes workspace data', async () => {
     const alice = request.agent(app);
     const bob = request.agent(app);

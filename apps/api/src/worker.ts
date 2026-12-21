@@ -4,6 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import { runtimeConfig } from './runtime-config.js';
 import { startDiscovery } from './discovery.js';
 import { purgeExpiredAuditLogs } from './retention.js';
+import { gmailConfigured } from './gmail.js';
+import { startGmailSyncWorker } from './gmail-sync.js';
 
 export async function notifyDueFollowUps(db: Pick<PrismaClient, 'application' | 'notification'>, now = new Date()) {
   const due = await db.application.findMany({
@@ -27,13 +29,21 @@ export async function startWorker() {
   if (!config.REDIS_URL) throw new Error('REDIS_URL is required for the worker process');
   const db = new PrismaClient();
   const discovery = await startDiscovery(db, config.REDIS_URL);
+  let gmailSync: Awaited<ReturnType<typeof startGmailSyncWorker>> | undefined;
+  try {
+    if (gmailConfigured()) gmailSync = await startGmailSyncWorker(db, config.REDIS_URL);
+  } catch (error) {
+    await discovery.close();
+    await db.$disconnect();
+    throw error;
+  }
   const scheduledMaintenance = async () => {
     await purgeExpiredAuditLogs(db);
     await notifyDueFollowUps(db);
   };
   const retention = setInterval(() => { void scheduledMaintenance().catch(error => console.error(JSON.stringify({ event: 'maintenance_failed', error: error instanceof Error ? error.message : 'unknown' }))); }, 24 * 60 * 60 * 1000);
   await scheduledMaintenance().catch(() => {});
-  const shutdown = async () => { clearInterval(retention); await discovery.close(); await db.$disconnect(); };
+  const shutdown = async () => { clearInterval(retention); await Promise.all([discovery.close(), gmailSync?.close()]); await db.$disconnect(); };
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { void shutdown(); });
   return { close: shutdown, discovery };
 }

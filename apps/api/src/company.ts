@@ -88,6 +88,15 @@ export function companyRisk(status: string, evidence: string) {
   return { level: 'unverified' as const, blocked: false, evidence: `Independent registry verification did not establish the entity. ${evidence}` };
 }
 
+export function combineListingRisk<T extends { level: string; blocked: boolean; evidence: string }>(
+  listing: T, registry?: ReturnType<typeof companyRisk>,
+) {
+  if (!registry) return listing;
+  const level = listing.level === 'high_risk' || listing.level === 'caution' ? listing.level
+    : registry.level === 'caution' ? 'caution' : listing.level;
+  return { ...listing, level, evidence: `${listing.evidence} ${registry.evidence}` };
+}
+
 export function recruitmentChannelEvidence(listingUrl: string | undefined, recruiterEmail: string | undefined, companyDomains: string[]) {
   const listingDomain = listingUrl ? (() => { try { return companyDomain(listingUrl); } catch { return undefined; } })() : undefined;
   const recruiterDomain = recruiterEmail?.split('@')[1]?.toLowerCase().replace(/^www\./, '');
@@ -106,7 +115,9 @@ export type RecruitmentContactEvidence = { email: string; sourceUrl: string; evi
 export function extractPublishedRecruitmentContacts(html: string, sourceUrl: string): RecruitmentContactEvidence[] {
   const url = new URL(sourceUrl);
   if (url.protocol !== 'https:') throw new Error('Recruitment evidence must come from HTTPS');
-  const text = html.replace(/<\/(?:p|li|div|h[1-6]|br)>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  const text = html.replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<a\b[^>]*\bhref\s*=\s*(["'])mailto:([^"'?]+)(?:\?[^"']*)?\1[^>]*>([\s\S]*?)<\/a\s*>/gi, '$3 $2')
+    .replace(/<\/(?:p|li|div|h[1-6])\s*>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim();
   const found = new Map<string, RecruitmentContactEvidence>();
   for (const match of text.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)) {
     const email = match[0].toLowerCase();
@@ -114,8 +125,8 @@ export function extractPublishedRecruitmentContacts(html: string, sourceUrl: str
     const start = text.lastIndexOf('\n', match.index ?? 0) + 1;
     const end = text.indexOf('\n', match.index ?? 0);
     const evidence = text.slice(start, end < 0 ? text.length : end).trim();
-    if (!/recruit|career|hiring|talent|apply|job/i.test(evidence)) continue;
-    found.set(email, { email, sourceUrl: url.href, evidence });
+    if (!/\b(recruit\w*|careers?|hiring|talent|apply|jobs?)\b/i.test(evidence)) continue;
+    found.set(email, { email, sourceUrl: url.href, evidence: evidence.slice(0, 500) });
   }
   return [...found.values()].slice(0, 20);
 }

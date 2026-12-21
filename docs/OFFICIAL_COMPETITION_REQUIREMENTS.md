@@ -4,12 +4,26 @@
 
 The organizer describes an invite-only live Build with Codex session. Its FAQ lists at least one year of full-time work experience for the intended participants. A successful project submission is required for the co-branded certificate. The site describes a separate month-long contest and lists ₹3 lakh, ₹2 lakh and ₹1 lakh for the top three projects. [GeeksforGeeks Build with Codex](https://www.geeksforgeeks.org/build-with-codex)
 
-The participant reports selection and receipt of official emails linking to the Starter Kit and submission form. The actual kit and form contents are pending. Selection is participant-reported in this record.
+The organizer’s selection email dated December 19, 2026 confirms selection. Its December 20 follow-up identifies a separate project submission form and says that project submission qualifies the entry for certificate and prize consideration. The Codex Activation Submissions receipt covers a separate activation challenge. The direct project form requires authentication and returned HTTP 401 on read-only access. [Project submission form](https://forms.gle/fsh5LvBNnS5hYz4f9)
+
+## Starter Kit traceability
+
+The official Starter Kit is a pre-workshop setup checklist. Its references to a mentor repository and pull request apply to the workshop. [Official Starter Kit](https://docs.google.com/document/d/1bPvu7-cuizGXn_QTqB-iZJw5f6tp5BXJBxnYKd3CBo0/edit)
+
+| Checklist item | CareerPilot evidence |
+| --- | --- |
+| Supported desktop OS and working internet | Local development and Chrome tests on macOS. Container tests use Linux. |
+| ChatGPT sign-in and the default Codex model | Development takes place in Codex. Participant model-selection history requires participant confirmation. |
+| Git installed | The repository has a local Git history and release checkpoints. |
+| Node.js 22 or later with npm | The runtime and production container use Node.js 24. |
+| GitHub sign-in, mentor repository fork and pull request | Workshop-specific participation evidence requires the mentor repository and participant account. This project currently has a local Git repository. |
+| Workstation readiness and preflight checks | The repository provides installation, build and test checks. |
+| Optional API-key sign-in or paid ChatGPT access | The Starter Kit treats these as optional for the workshop. CareerPilot can run its local synthetic demo without a provider key. |
 
 | Criterion | Official status | CareerPilot mapping |
 | --- | --- | --- |
 | Eligibility and enrollment | Publicly described above. Individual eligibility rules await participant documents | Participant reports selection |
-| Existing repository and repository creation rules | Awaiting Starter Kit or form | CareerPilot uses an existing local repository with incremental Codex commits |
+| Existing repository and repository creation rules | Starter Kit covers the workshop fork. Contest eligibility awaits confirmation | CareerPilot uses an existing local repository with incremental Codex commits |
 | Official lifecycle stage names and counts | Awaiting materials | Evidence pack has the working lifecycle from the development brief. No official equivalence claimed |
 | Criteria and scoring weights | Awaiting materials | No provisional scoring weights adopted |
 | Submission deadline and time zone | Awaiting materials | No deadline assumed |

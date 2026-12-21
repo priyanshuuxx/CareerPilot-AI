@@ -166,6 +166,7 @@ model JobEmbedding {
   userId      String
   model       String
   dimensions  Int
+  contentKey  String?
   embedding   Unsupported("vector(384)")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -219,6 +220,7 @@ model Application {
   gmailMessageId String?
   gmailThreadId String?
   gmailReplyId String?
+  gmailCheckedAt DateTime?
   gmailMailbox String?
   attachmentName String?
   resumeId String?
@@ -296,6 +298,7 @@ model GmailConnection {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   encryptedToken String
   mailbox      String
+  syncEnabled  Boolean  @default(false)
   updatedAt    DateTime @updatedAt
 }
 

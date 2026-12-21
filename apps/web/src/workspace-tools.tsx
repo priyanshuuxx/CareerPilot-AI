@@ -6,6 +6,36 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianG
 export type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Action = (action: () => Promise<void>) => Promise<void>;
 type Controls = { api: Api; perform: Action; busy: boolean };
+
+export function ApprovalPolicy({ api, perform, busy }: Controls) {
+  const [policy, setPolicy] = useState<{ autoApprove: boolean; allowedChannels: string[] }>();
+  const [saved, setSaved] = useState(false);
+  return <section className="evidence-card" aria-labelledby="approval-policy-heading">
+    <h2 id="approval-policy-heading">Application approval policy</h2>
+    {!policy ? <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
+      setPolicy(await api('/automation-policy'));
+    })}>Load approval settings</button> : <form className="form" onSubmit={event => {
+      const values = formValues(event);
+      const channel = String(values.channel);
+      void perform(async () => {
+        setSaved(false);
+        setPolicy(await api('/automation-policy', 'PATCH', { autoApprove: channel !== 'manual',
+          allowedChannels: channel === 'manual' ? [] : [channel] }));
+        setSaved(true);
+      });
+    }}>
+      <label>Draft approval <select key={`${policy.autoApprove}-${policy.allowedChannels.join(',')}`} name="channel"
+        defaultValue={policy.autoApprove ? policy.allowedChannels[0] ?? 'gmail' : 'manual'}>
+        <option value="manual">Review each draft</option>
+        <option value="gmail">Automatically approve standard drafts for Gmail</option>
+        <option value="browser_handoff">Automatically approve standard drafts for browser handoff</option>
+      </select></label>
+      <p>Custom answers still require review. Sending and submission each require your action.</p>
+      <button className="secondary" disabled={busy}>Save approval settings</button>
+      {saved && <p role="status">Approval settings saved.</p>}
+    </form>}
+  </section>;
+}
 export type Listing = { id: string; title: string; company: string; url?: string };
 type Decision = { id: string; step: string; outcome: string; createdAt: string; durationMs?: number; model?: string;
   inputTokens?: number; outputTokens?: number; detail: unknown; job?: { title: string; company: string } };
@@ -24,7 +54,7 @@ function formValues(event: FormEvent<HTMLFormElement>) {
   return Object.fromEntries(new FormData(event.currentTarget));
 }
 
-export function Recruiters({ jobs, api, perform, busy }: Controls & { jobs: Listing[] }) {
+export function Recruiters({ jobs, api, perform, busy, recruitmentPages }: Controls & { jobs: Listing[]; recruitmentPages?: boolean }) {
   const [contacts, setContacts] = useState<Contact[]>();
   const [filter, setFilter] = useState('');
   const [message, setMessage] = useState('');
@@ -57,14 +87,15 @@ export function Recruiters({ jobs, api, perform, busy }: Controls & { jobs: List
       <button className="primary" disabled={busy}>Save contact</button>
     </form>
     {jobs.length > 0 && <form className="form" onSubmit={event => {
-      const { jobId } = formValues(event);
+      const { jobId, url } = formValues(event);
       void perform(async () => {
-        const result = await api<{ found: number; created: number }>(`/jobs/${jobId}/recruiters`, 'POST');
+        const result = await api<{ found: number; created: number }>(`/jobs/${jobId}/recruiters${url ? '/official' : ''}`, 'POST', url ? { url } : undefined);
         await reload();
         setMessage(`${result.found} published addresses found, ${result.created} added. Addresses require review.`);
       });
     }}>
       <label>Listing to inspect<select name="jobId">{jobs.map(job => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}</select></label>
+      {recruitmentPages && <label>Approved recruitment source URL (optional)<input name="url" type="url" maxLength={2000} /></label>}
       <button className="secondary" disabled={busy}>Find published addresses</button>
     </form>}
     <label className="search">Search contacts<input value={filter} onChange={event => setFilter(event.target.value)} /></label>
@@ -142,6 +173,37 @@ function EventCard({ event }: { event: Decision }) {
   </details>;
 }
 
+type ExecutionSummary = { id: string; agent: string; action: string; status: string; startedAt: string };
+type ExecutionTrace = { tool: string; input: unknown; outputIds: string[]; durationMs?: number; error?: string };
+
+function ExecutionReplay({ api, perform, busy }: Controls) {
+  const [executions, setExecutions] = useState<ExecutionSummary[]>();
+  const [trace, setTrace] = useState<{ execution: ExecutionSummary; toolTrace: ExecutionTrace[] }>();
+  return <section className="evidence-card" aria-labelledby="execution-replay-heading">
+    <h3 id="execution-replay-heading">Agent executions</h3>
+    <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
+      setExecutions(await api('/automation/executions?limit=20'));
+      setTrace(undefined);
+    })}>{executions ? 'Refresh executions' : 'Load recent executions'}</button>
+    {executions?.length === 0 && <p role="status">No agent executions have been recorded.</p>}
+    {executions && executions.length > 0 && <ul>{executions.map(execution => <li key={execution.id}>
+      <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
+        setTrace(undefined);
+        setTrace(await api(`/automation/executions/${encodeURIComponent(execution.id)}/replay`));
+      })}>View replay for {label(execution.action)} · {label(execution.status)} · {new Date(execution.startedAt).toLocaleString()}</button>
+    </li>)}</ul>}
+    {trace && <div aria-live="polite">
+      <h4>{label(trace.execution.agent)} execution · {label(trace.execution.status)}</h4>
+      {trace.toolTrace.length === 0 && <p>No tool calls were recorded for this execution.</p>}
+      {trace.toolTrace.length > 0 && <ol>{trace.toolTrace.map((event, index) => <li key={index}>
+        <details><summary>{label(event.tool)} {event.durationMs === undefined ? '' : `· ${event.durationMs} ms`}</summary>
+          <pre className="preserve">{JSON.stringify({ input: event.input, outputIds: event.outputIds, error: event.error }, null, 2)}</pre>
+        </details>
+      </li>)}</ol>}
+    </div>}
+  </section>;
+}
+
 export function Activity({ api, perform, busy }: Controls) {
   const [events, setEvents] = useState<Decision[]>();
   const [error, setError] = useState('');
@@ -184,6 +246,7 @@ export function Activity({ api, perform, busy }: Controls) {
     {events && !events.length && <p role="status">Run a fit or company check to record activity.</p>}
     {events && events.length > 0 && !visible.length && <p role="status">No recorded activity matches this filter.</p>}
     {visible.map(event => <EventCard key={event.id} event={event} />)}
+    <ExecutionReplay api={api} perform={perform} busy={busy} />
   </>;
 }
 
@@ -417,7 +480,6 @@ export function Impact({ api, perform, busy }: Controls) {
   if (!data) return <div className="form" role={error ? 'alert' : 'status'}>{error || 'Loading recorded impact…'}</div>;
   const since = new Date(Date.now() - (period - 1) * 86400000).toISOString().slice(0, 10);
   const activity = data.activity.filter(row => row.day >= since);
-  const max = Math.max(1, ...activity.map(row => row.count));
   return <section className="form">
     <div className="sectionHead"><h2>Recorded impact and learning</h2>
       <button className="secondary" disabled={busy} onClick={() => void perform(load)}>Refresh impact</button></div>
@@ -508,7 +570,8 @@ export function ResumeProfileImport({ resumeId, api, busy, perform, apply }: Con
 
 export function EmailWorkspace({ api, perform, busy }: Controls) {
   const [data, setData] = useState<{ demo: boolean; entries: { id: string; status: string; recipient?: string; gmailThreadId?: string; gmailReplyId?: string;
-    followUpAt?: string; job: { title: string; company: string } }[] }>();
+    followUpAt?: string; gmailCheckedAt?: string; emailThread?: { messages: { category?: string }[] };
+    job: { title: string; company: string } }[] }>();
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [filter, setFilter] = useState('');
@@ -533,6 +596,8 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
       <p>{data.demo ? 'Synthetic recruiter correspondence' : item.gmailReplyId ? 'Tracked reply detected' : 'Gmail thread tracked'} · {label(item.status)}</p>
       {item.recipient && <p>Recipient {item.recipient}</p>}
       {item.followUpAt && <p>Follow-up {item.followUpAt.slice(0, 10)}</p>}
+      {item.gmailCheckedAt && <p>Latest sync attempt {new Date(item.gmailCheckedAt).toLocaleString()}</p>}
+      {item.emailThread?.messages[0]?.category && <p>Reply signal: {label(item.emailThread.messages[0].category)}. Review the thread in Gmail.</p>}
       {item.gmailThreadId && <button className="secondary" disabled={busy} aria-label={`Check tracked reply for ${item.job.title}`} onClick={() => void perform(async () => {
         await api(`/applications/${item.id}/gmail/sync`, 'POST'); await load(); setMessage('Tracked reply checked.');
       })}>Check tracked reply</button>}

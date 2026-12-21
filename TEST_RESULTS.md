@@ -4,6 +4,8 @@ See [detailed coverage and environment](docs/TESTING.md), the [interaction audit
 
 ## Latest release checks
 
+The integrated release candidate passed 124 PostgreSQL/Redis API tests across 38 files and seven frontend component tests. Chrome passed all nine scenarios after rebuilding and using the configured origin for synthetic-account cleanup. Lint, typecheck and the production builds passed. The production image built and returned HTTP 200 for the frontend and database-connected API health from inside the container. The registry audit returned zero advisories for the committed dependency graph. Live-provider checks, representative semantic quality and public deployment remain open.
+
 | Check | Observed result |
 | --- | --- |
 | Installation and production build | Fresh workspace verification passed `npm run typecheck` and `npm run build`; the production Docker image `careerpilot-local-verify:2c2cf9a` also built successfully after diagnosing registry idle timeouts and configuring the Debian build to use the reachable npm mirror with bounded retries. |

@@ -47,6 +47,14 @@ CI config includes lint, typecheck, schema comparison, PostgreSQL and Redis test
 
 For a split deployment, run the API and worker as separate processes. The worker entry point is `npm run start:worker`; it owns BullMQ discovery consumers and runs bounded audit/notification retention at startup and daily thereafter. Compose exposes the optional worker under the `worker` profile (`docker compose --profile worker up --build`). Keep the API health check and worker liveness/log monitoring separate so a failed worker cannot make the HTTP process appear healthy. Roll back by pinning both processes to the previous image digest, restoring the pre-migration PostgreSQL backup when required, and restarting the worker only after the API schema is compatible.
 
+## Employer-authorized recruitment sources
+
+Set `CAREER_PAGE_URLS` to a comma-separated list of exact public employer-approved HTTPS job detail URLs. Each page needs a single [JobPosting JSON-LD record](https://developers.google.com/search/docs/appearance/structured-data/job-posting). The import control appears on Discover jobs for signed-in candidates once an approved URL is configured. Rechecking a posting refreshes existing evidence. An explicit 404, 410, or elapsed expiry marks its imported copy withdrawn. Transient errors retain the prior evidence. The fetched URL is stored as source attribution.
+
+Set `RECRUITMENT_SOURCE_URLS` to a JSON object keyed by the employer name shown on the listing, with arrays of exact authorized contact pages or recruitment announcements. The Recruiters form can inspect an approved URL and save publicly listed recruitment addresses with page citations. An approved page is evidence of publication, and employer affiliation and deliverability remain separate checks. Configure only public URLs intended for read-only access. Use an outbound allowlist where production infrastructure supports it.
+
+LinkedIn's [partner Job Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview) publishes postings to LinkedIn. URL-only retrieval requires a provider-approved read product or feed. Candidate-supplied LinkedIn listing text continues to work through manual import.
+
 ## Browser-assisted preview
 
 Approve a draft, open **Prepare browser handoff**, and download the form plan. Keep the file private because it contains candidate information. Use copy and paste on unsupported sites. On a site that permits assistance, use the local preview helper:
@@ -65,7 +73,18 @@ Configure values in the server secret store. In a private local workspace, use t
 | --- | --- | --- |
 | OpenAI | `OPENAI_API_KEY` from a project authorized to use the Responses API and `OPENAI_MODEL` with Structured Outputs support | Execute one authorized test for each task using synthetic evidence. Optional `OPENAI_INPUT_USD_PER_MILLION` and `OPENAI_OUTPUT_USD_PER_MILLION` provide cost estimates |
 | Gmail | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, exact `GMAIL_REDIRECT_URI`, and a generated `GMAIL_TOKEN_KEY` | Enable Gmail API, add the test Google account to the OAuth consent configuration, then authorize that account in the browser. A separate explicit authorization and a controlled recipient are required for a live test email |
+| Google Calendar | `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, exact `GOOGLE_CALENDAR_REDIRECT_URI`, and a separate generated `GOOGLE_CALENDAR_TOKEN_KEY` | Enable Calendar API, add the controlled Google test account, and connect it from Integrations. Explicit approval is required to create, update, or remove a synthetic event in the test calendar |
 
 Use **Integrations → Check provider configuration** to verify presence of configuration. This action makes no external calls and reports configuration separately from evidence of live provider success.
 
+For recurring Gmail checks, configure the same Gmail OAuth values and token encryption key on the API and standalone worker. Start the worker using the documented worker command or Compose worker profile. A connected candidate can opt in under **Integrations → Gmail**. Redis schedules bounded sweeps of eligible tracked threads, with a minimum 15-minute interval between attempts for each application. The worker reads only tracked thread metadata, never sends follow-ups, and skips candidates who have disabled the setting.
+
+For Calendar, use a dedicated Google Cloud project and a Web application OAuth client so Calendar consent and revocation stay separate from Gmail. Register `http://localhost:5173/api/calendar/callback` for local development, or the exact public HTTPS origin followed by `/api/calendar/callback` in production. Generate a dedicated 32-byte key as 64 hex characters using `openssl rand -hex 32` and store it in the server secret store. Calendar requests only `calendar.events.owned`. In the application tracker, mark a synthetic application as Interview scheduled, expand **Google Calendar interview event**, and choose a start time and duration in the displayed local time zone. Confirm the single private event in the test calendar, submit a changed time to verify updating, then remove it and confirm removal. See [Google OAuth for web servers](https://developers.google.com/identity/protocols/oauth2/web-server) and [Calendar event authorization](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert).
+
 If Docker Hub is slow, the base image may be supplied through a digest-matched official mirror using `--build-arg NODE_BASE_IMAGE=...`. The release check is a successful final image build and container smoke test. Resolving a mirror manifest alone does not satisfy that check.
+
+## Local semantic ranking
+
+Install `@huggingface/transformers@4.3.2` in the API workspace when provisioning an embedding-enabled build. Provision the model config, tokenizer files and `onnx/model_quantized.onnx` from the pinned [MiniLM revision](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/751bff37182d3f1213fa05d7196b954e230abad9) in a local directory. Set `LOCAL_EMBEDDING_MODEL_PATH` to the absolute path. The runtime uses local files only. The deployment retains deterministic ranking if the local runtime or index is unavailable.
+
+Run `node --env-file-if-exists=.env --import tsx scripts/semantic-benchmark.ts` with `LOCAL_EMBEDDING_MODEL_PATH` and `TEST_DATABASE_URL` pointed at a disposable pgvector database. The benchmark discloses its calibration and held-out fixture sizes, thresholds, errors and timings.

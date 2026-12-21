@@ -12,7 +12,7 @@ import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
 import { renderCareerIcs } from './calendar.js';
 import { budgetExceeded, type AgentName } from './agent-budget.js';
-import { normalizeToolTrace, runtimeMetadata, withAgentTimeout } from './agent-runtime.js';
+import { claimAgentExecution, normalizeToolTrace, runtimeMetadata, withAgentTimeout } from './agent-runtime.js';
 
 const wrap = (handler: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -215,12 +215,10 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     if (!account.demo && !aiAvailable()) return res.status(503).json({ error: 'Configure the OpenAI provider to generate model-assisted insights' });
     const agent = task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility' as AgentName;
     const runtime = runtimeMetadata(account.id, agent);
-    const execution = await db.agentExecution.create({ data: {
-      userId: account.id, agent, action: task, status: 'running', metadata: {
-        jobId: job.id, resumeId: resumeId ?? null, source: account.demo ? 'synthetic' : 'openai', runtime,
-        toolTrace: [],
-      },
-    } });
+    const execution = await claimAgentExecution(db, account.id, agent, task, {
+      jobId: job.id, resumeId: resumeId ?? null, source: account.demo ? 'synthetic' : 'openai',
+    });
+    if (!execution) return res.status(409).json({ error: 'This agent is already running for your workspace' });
     try {
       const result = account.demo ? {
         items: [{
@@ -336,7 +334,9 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         ...(demo ? [{ events: { some: { status: 'simulated_reply' as const } } }] : []),
       ] },
       select: { id: true, status: true, recipient: true, gmailThreadId: true, gmailReplyId: true, gmailMailbox: true,
-        followUpAt: true, job: { select: { title: true, company: true } } },
+        followUpAt: true, gmailCheckedAt: true, job: { select: { title: true, company: true } },
+        emailThread: { select: { messages: { where: { direction: 'inbound' }, orderBy: { createdAt: 'desc' },
+          take: 1, select: { category: true } } } } },
       orderBy: { createdAt: 'desc' }, take: 100,
     });
     res.json({ demo, entries });

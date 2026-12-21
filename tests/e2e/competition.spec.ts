@@ -122,6 +122,9 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await expect(page.getByRole('heading', { name: 'Recorded impact and learning' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Evidence-based learning roadmap' })).toBeVisible();
     await nav('Activity replay');
+    await page.getByRole('button', { name: 'Load recent executions' }).click();
+    await page.getByRole('button', { name: /View replay for Eligibility · Completed/ }).first().click();
+    await expect(page.getByText('No tool calls were recorded for this execution.')).toBeVisible();
     await page.getByLabel('Activity type').selectOption('resume_review');
     await expect(page.getByText(/Resume review · Awaiting candidate review/)).toBeVisible();
     await nav('Career twin');
@@ -139,7 +142,7 @@ test('competition features share one persistent synthetic workspace', async ({ p
     // The workflow itself exercises account deletion. Avoid issuing a second
     // stale-session delete after that irreversible action has succeeded.
     if (!page.isClosed() && !await page.getByRole('heading', { name: 'Sign in to CareerPilot' }).count()) {
-      await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' }, timeout: 10_000 }).catch(() => undefined);
+      await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin }, timeout: 10_000 }).catch(() => undefined);
     }
   }
 });
@@ -174,7 +177,7 @@ test('inspect all implemented Chrome pages at desktop and mobile widths', async 
     }
     }
     expect(failures).toEqual([]);
-  } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
+  } finally { await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin } }); }
 });
 
 test('workspace controls persist across reloads and show honest empty states', async ({ page }) => {
@@ -220,7 +223,7 @@ test('workspace controls persist across reloads and show honest empty states', a
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Delete account' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in to CareerPilot' })).toBeVisible();
-  } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
+  } finally { await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin } }); }
 });
 
 test('deep links, lifecycle filters, and accessible empty states remain usable', async ({ page }) => {

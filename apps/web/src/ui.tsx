@@ -1,5 +1,6 @@
-import { Activity, EmailWorkspace, NotificationsPanel, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
+import { Activity, ApprovalPolicy, EmailWorkspace, NotificationsPanel, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CalendarConnection, InterviewCalendar, type CalendarStatus } from './calendar-controls';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; sourcePostedAt?: string; sourceUpdatedAt?: string; saved: boolean };
@@ -10,7 +11,7 @@ type Interview = { question: string; guidance: string; evidence?: string };
 type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; stopped: boolean; timezone: string; localTime?: string; prepareDrafts: boolean; nextRun: string; runs: { id: string; status: string; imported: number; prepared: number; error?: string; updatedAt: string }[] };
 type Intelligence = { skills: string[]; missingSkills?: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
   keywords: { skill: string; evidence: string }[]; risk: Analysis['risk'] }[] };
-type Gmail = { available: boolean; mailbox?: string };
+type Gmail = { available: boolean; mailbox?: string; syncEnabled: boolean };
 type Application = { id: string; gmailThreadId?: string; recipient?: string; attachmentName?: string; job: Job; status: string; subject: string; body: string; notes?: string; followUpAt?: string; submissionReference?: string; matchScore?: number; channel?: string; createdAt: string; events: { id: string; status: string; createdAt: string }[] };
 const emptyJob = { title: '', company: '', location: 'Remote', description: '', url: '' };
 const pages = [['Overview', LayoutDashboard], ['Discover jobs', Search], ['Saved jobs', Bookmark], ['Applications', Send], ['Intelligence', Network], ['Analytics', ChartNoAxesCombined], ['Resumes', FileText], ['Automation', Clock3], ['Email workspace', Mail], ['Integrations', Settings], ['Company checks', ShieldCheck], ['Recruiters', Users], ['Activity replay', ScrollText], ['Career twin', UserRound], ['Profile', Settings]] as const;
@@ -57,7 +58,7 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 }
 
 export default function App() {
-  const [session, setSession] = useState<{ demo: boolean; ai?: boolean; automation?: boolean } | null>();
+  const [session, setSession] = useState<{ demo: boolean; ai?: boolean; automation?: boolean; companyPages?: boolean; recruitmentPages?: boolean } | null>();
   const [page, updatePage] = useState<Page>(pageFromLocation);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [sidebar, setSidebar] = useState(() => localStorage.getItem('careerpilot-sidebar') === 'compact');
@@ -78,6 +79,7 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [gmail, setGmail] = useState<Gmail>();
+  const [calendar, setCalendar] = useState<CalendarStatus>();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [analysis, setAnalysis] = useState<Record<string, Analysis>>({});
@@ -92,7 +94,7 @@ export default function App() {
   const [trackerStatus, setTrackerStatus] = useState('');
   const [trackerSort, setTrackerSort] = useState('newest');
   const [automationPreview, setAutomationPreview] = useState<{ scheduleId: string; source: string; board: string; nextRun: string; maximumDraftsPerRun: number; imports: number; sends: number }>();
-  const [providers, setProviders] = useState<{ openai: { configured: boolean; model?: string }; gmail: { configured: boolean; callback?: string } }>();
+  const [providers, setProviders] = useState<{ openai: { configured: boolean; model?: string }; gmail: { configured: boolean; callback?: string }; calendar: { configured: boolean; callback?: string } }>();
   const [selectedSkill, setSelectedSkill] = useState('');
   const [profileStep, setProfileStep] = useState('Education');
   const [onboarding, setOnboarding] = useState(false);
@@ -130,8 +132,9 @@ export default function App() {
 
   async function refresh() {
     clearReadCache();
-    const [nextProfile, nextJobs, nextApplications, nextResumes, nextSchedules, nextGmail] = await Promise.all([
+    const [nextProfile, nextJobs, nextApplications, nextResumes, nextSchedules, nextGmail, nextCalendar] = await Promise.all([
       api<Profile>('/profile'), api<Job[]>('/jobs'), api<Application[]>('/applications'), api<Resume[]>('/resumes'), api<Schedule[]>('/automation'), api<Gmail>('/gmail'),
+      api<CalendarStatus>('/calendar'),
     ]);
     setProfile(nextProfile);
     if (nextProfile.onboardingStep && nextProfile.onboardingStep !== 'complete') {
@@ -146,6 +149,7 @@ export default function App() {
     setSchedules(nextSchedules);
     setIntelligence(undefined);
     setGmail(nextGmail);
+    setCalendar(nextCalendar);
   }
 
   function forgetSession() {
@@ -157,6 +161,7 @@ export default function App() {
     setResumes([]);
     setSchedules([]);
     setGmail(undefined);
+    setCalendar(undefined);
     setProviders(undefined);
     setAutomationPreview(undefined);
     setTrackerSearch('');
@@ -177,15 +182,17 @@ export default function App() {
   }
 
   useEffect(() => {
-    void api<{ demo: boolean; ai?: boolean; automation?: boolean }>('/session')
+    void api<NonNullable<typeof session>>('/session')
       .then(async value => {
         await refresh();
         setSession(value);
-        const callback = new URLSearchParams(window.location.search).get('gmail');
+        const query = new URLSearchParams(window.location.search);
+        const callback = query.get('gmail') ?? query.get('calendar');
         if (callback) {
+          const provider = query.has('gmail') ? 'Gmail' : 'Google Calendar';
           setPage('Integrations');
-          if (callback === 'connected') setNotice('Gmail connected.');
-          else setError('Gmail connection could not be completed.');
+          if (callback === 'connected') setNotice(`${provider} connected.`);
+          else setError(`${provider} connection could not be completed.`);
           history.replaceState(null, '', window.location.pathname + '#integrations');
         }
       })
@@ -213,7 +220,7 @@ export default function App() {
       await api<{ demo: boolean; ai?: boolean; automation?: boolean }>(event ? (register ? '/auth/register' : '/auth/login') : '/auth/demo', 'POST', values);
       await refresh();
       if (event && register) { setOnboarding(true); setProfileStep('Education'); setPage('Profile'); }
-      setSession(await api<{ demo: boolean; ai?: boolean; automation?: boolean }>('/session'));
+      setSession(await api<NonNullable<typeof session>>('/session'));
     });
   }
 
@@ -476,6 +483,21 @@ export default function App() {
             </div><button className="primary" disabled={busy}>Import up to 25 listings</button>
           </form>
         </details>
+        {session.companyPages && <details className="form"><summary>Import an approved employer page</summary>
+          <form onSubmit={event => {
+            event.preventDefault();
+            const url = new FormData(event.currentTarget).get('url');
+            void perform(async () => {
+              const result = await api<{ status: 'available' | 'duplicate' | 'withdrawn' }>('/jobs/company-page', 'POST', { url });
+              await refresh();
+              setNotice({ available: 'Employer listing refreshed.', duplicate: 'This listing is already in your workspace.',
+                withdrawn: 'The employer page is gone or the listing has expired.' }[result.status]);
+            });
+          }}>
+            <label>Employer job posting URL<input name="url" type="url" required maxLength={2000} /></label>
+            <button className="primary" disabled={busy}>Check and import listing</button>
+          </form>
+        </details>}
         <details className="form"><summary>Import listings from CSV</summary>
           <form onSubmit={event => {
             event.preventDefault();
@@ -518,7 +540,7 @@ export default function App() {
           && <div className="empty" role="status">No listings with evidence for this selection.</div>}
       </> : <div className="empty" role="status">{loadingIntelligence ? 'Evaluating your opportunities…' : 'Opportunity analysis is unavailable.'}</div>)}
       {page === 'Company checks' && <CompanyIntelligence jobs={jobs} api={api} perform={perform} busy={busy} />}
-      {page === 'Recruiters' && <Recruiters jobs={jobs} api={api} perform={perform} busy={busy} />}
+      {page === 'Recruiters' && <Recruiters jobs={jobs} api={api} perform={perform} busy={busy} recruitmentPages={session.recruitmentPages} />}
       {page === 'Activity replay' && <Activity api={api} perform={perform} busy={busy} />}
       {page === 'Career twin' && profile && <section className="form">
         <h2>Candidate-confirmed information</h2>
@@ -624,6 +646,11 @@ export default function App() {
             }}>Withdraw</button>}
           </div>
           <TrackingTools item={item} reload={refresh} api={api} perform={perform} busy={busy} demo={session.demo} />
+          {calendar?.connected && calendar.available && submittedStatuses.includes(item.status) &&
+            <InterviewCalendar applicationId={item.id} scheduled={item.status === 'interview_scheduled'}
+              api={api} busy={busy} perform={perform} setNotice={setNotice} />}
+          {item.status === 'interview_scheduled' && calendar?.available && !calendar.connected &&
+            <button className="link" onClick={() => setPage('Integrations')}>Connect Google Calendar to save the interview</button>}
         </div></article>} />
       </div>}
       {page === 'Resumes' && <>
@@ -668,16 +695,31 @@ export default function App() {
       {page === 'Email workspace' && <EmailWorkspace api={api} perform={perform} busy={busy} />}
       {page === 'Integrations' && <section className="form">
         <h2>Provider configuration</h2>
-        <p>Credentials are set on the server. This check reads configuration without calling either provider.</p>
+        <p>Credentials are set on the server. This check reads the local provider configuration.</p>
         <button className="secondary" disabled={busy} onClick={() => void perform(async () => setProviders(await api('/providers')))}>Check provider configuration</button>
         {providers && <dl>
           <dt>OpenAI</dt><dd>{providers.openai.configured ? `Configured model ${providers.openai.model}. Live access untested here.` : 'Unavailable. Configure OPENAI_API_KEY and OPENAI_MODEL on the server.'}</dd>
           <dt>Gmail OAuth</dt><dd>{providers.gmail.configured ? 'Server configured. Connect an authorized test mailbox to verify consent.' : 'Set the Google client ID, client secret, registered redirect URI, and token encryption key.'}</dd>
           {providers.gmail.callback && <><dt>Registered callback</dt><dd>{providers.gmail.callback}</dd></>}
+          <dt>Calendar OAuth</dt><dd>{providers.calendar.configured ? 'Server configured. Connect an authorized Google account.' : 'Set the Calendar OAuth client, redirect URI, and token encryption key.'}</dd>
+          {providers.calendar.callback && <><dt>Calendar callback</dt><dd>{providers.calendar.callback}</dd></>}
         </dl>}
         <h2>Gmail</h2>
         {gmail?.mailbox ? <>
           <p>Connected as {gmail.mailbox}. CareerPilot can send approved drafts and read message metadata in tracked threads.</p>
+          <label className="checkField">
+            <input type="checkbox" checked={gmail.syncEnabled} disabled={busy || (!gmail.available && !gmail.syncEnabled)}
+              onChange={event => {
+                const syncEnabled = event.currentTarget.checked;
+                void perform(async () => {
+                  const settings = await api<{ syncEnabled: boolean }>('/gmail/sync-settings', 'PATCH', { syncEnabled });
+                  setGmail({ ...gmail, ...settings });
+                  setNotice(syncEnabled ? 'Scheduled tracked-thread checks enabled. A configured background worker runs the checks.'
+                    : 'Scheduled tracked-thread checks disabled.');
+                });
+              }} />
+            Allow scheduled checks for tracked Gmail threads
+          </label>
           <button className="secondary" disabled={busy} onClick={() => {
             if (window.confirm('Disconnect this Gmail account?')) void perform(async () => {
               const result = await api<{ revoked: boolean }>('/gmail', 'DELETE');
@@ -692,8 +734,11 @@ export default function App() {
             window.location.assign(result.url);
           })}>Connect Gmail</button>
         </> : <p>{session.demo ? 'This synthetic workspace uses simulation for email.' : 'Gmail is unavailable. The server operator can configure Google OAuth to enable it.'}</p>}
+        <CalendarConnection demo={session.demo} status={calendar} refresh={refresh} api={api}
+          busy={busy} perform={perform} setNotice={setNotice} />
       </section>}
       {page === 'Automation' && <>
+        {!session.demo && <ApprovalPolicy api={api} perform={perform} busy={busy} />}
         {!session.automation && <p className="notice">Connect Redis and restart the API to schedule board imports.</p>}
         {session.automation && <form className="form" onSubmit={event => {
           event.preventDefault();

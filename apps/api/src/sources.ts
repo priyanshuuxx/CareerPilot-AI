@@ -44,11 +44,12 @@ function plainText(html: string) {
     .replace(/<[^>]*>/g, '').replace(/\n{2,}/g, '\n').trim();
 }
 
-async function fetchBoard(url: string, fetcher: typeof fetch, signal?: AbortSignal) {
+export async function fetchSourceText(url: string, fetcher: typeof fetch, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(15000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetcher(url, { redirect: 'error', signal: combined });
-  if (!response.ok || !response.body) throw Error('The provider did not return a job list');
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok || !response.body) throw Error('The provider did not return a successful response');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let size = 0;
@@ -61,11 +62,17 @@ async function fetchBoard(url: string, fetcher: typeof fetch, signal?: AbortSign
       if (size > 5_000_000) throw Error('The provider response exceeded the import limit');
       json += decoder.decode(value, { stream: true });
     }
-    return JSON.parse(json + decoder.decode()) as unknown;
+    return json + decoder.decode();
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+async function fetchBoard(url: string, fetcher: typeof fetch, signal?: AbortSignal) {
+  const text = await fetchSourceText(url, fetcher, signal);
+  if (text === null) throw Error('The provider did not return a job list');
+  return JSON.parse(text) as unknown;
 }
 
 function isoDate(value: unknown) {

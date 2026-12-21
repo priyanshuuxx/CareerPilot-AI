@@ -11,21 +11,27 @@ import { runtimeConfig } from './runtime-config.js';
 import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
 import { semanticResumeMatch, workspaceFeatures } from './workspace-features.js';
-import { companyRisk, listingVerificationState } from './company.js';
+import { configuredLocalEmbeddingProvider } from './local-embedding.js';
+import { rankSemanticListings, semanticScoreThreshold } from './semantic-ranking.js';
+import { combineListingRisk, companyRisk, extractPublishedRecruitmentContacts, listingVerificationState } from './company.js';
 import { lifecycleStatus } from './lifecycle.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
-import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
+import { assess } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
-import { boardInput, normalizeManualBoardListing } from './sources.js';
+import { boardInput, fetchSourceText, normalizeManualBoardListing } from './sources.js';
+import { approvedRecruitmentSources, approvedRecruitmentUrl, authorizedCompanyPage, companyPageInput, importCompanyPage } from './company-page.js';
 import { purgeExpiredAuditLogs } from './retention.js';
 import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
 import { formatSseEvent, type CareerEvent } from './event-feed.js';
 import { backfillNormalizedProfileEntities } from './normalized-profile-backfill.js';
 import { createRateLimiter } from './rate-limit.js';
+import { normalizeToolTrace } from './agent-runtime.js';
 import { calendarConfigured } from './calendar-provider.js';
+import { calendarRoutes } from './calendar-routes.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, hasRole, sessionToken, validPassword } from './auth.js';
+import { GmailSyncError, syncTrackedGmailThread } from './gmail-sync.js';
 import {
   accessToken, authorizeUrl, exchangeCode, gmailConfigured, loadToken, makeMime,
   readThread, recipientSchema, revokeToken, sendMessage, storeToken, threadEvidence,
@@ -224,12 +230,21 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   };
   app.get('/api/admin/audit', requireAdmin, wrap(async (req, res) => {
     const limit = z.coerce.number().int().min(1).max(200).default(50).parse(req.query.limit);
-    return res.json(await db.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: limit }));
+    const records = await db.auditLog.findMany({
+      orderBy: { createdAt: 'desc' }, take: limit,
+      select: { id: true, userId: true, action: true, entity: true, createdAt: true },
+    });
+    await db.auditLog.create({ data: {
+      userId: owner(res).id, action: 'admin.audit.read', entity: 'audit_log', detail: { resultCount: records.length },
+    } });
+    return res.json(records);
   }));
   const userProfile = async (id: string) => profileSchema.parse((await db.profile.findUniqueOrThrow({ where: { userId: id } })).data);
   const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
 
-  app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable() }));
+  app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable(),
+    companyPages: !owner(res).demo && Boolean(process.env.CAREER_PAGE_URLS?.split(',').some(url => authorizedCompanyPage(url.trim()))),
+    recruitmentPages: !owner(res).demo && approvedRecruitmentSources().some(([, urls]) => urls.length > 0) }));
   app.get('/api/events', wrap(async (req, res) => {
     const after = z.iso.datetime().safeParse(req.query.after).success ? new Date(String(req.query.after)) : new Date(Date.now() - 60_000);
     const userId = owner(res).id;
@@ -315,10 +330,22 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       gmail: { configured: !demo && gmailConfigured(), callback: !demo ? process.env.GMAIL_REDIRECT_URI ?? null : null },
       calendar: { configured: !demo && calendarConfigured(), callback: !demo ? process.env.GOOGLE_CALENDAR_REDIRECT_URI ?? null : null } });
   });
+  app.use('/api', calendarRoutes(db, limitAuth));
   app.get('/api/gmail', wrap(async (_req, res) => {
     const account = owner(res);
-    const connection = await db.gmailConnection.findUnique({ where: { userId: account.id }, select: { mailbox: true } });
-    res.json({ available: !account.demo && gmailConfigured(), mailbox: connection?.mailbox });
+    const connection = await db.gmailConnection.findUnique({ where: { userId: account.id },
+      select: { mailbox: true, syncEnabled: true } });
+    res.json({ available: !account.demo && gmailConfigured(), mailbox: connection?.mailbox,
+      syncEnabled: connection?.syncEnabled ?? false });
+  }));
+  app.patch('/api/gmail/sync-settings', limitAuth, wrap(async (req, res) => {
+    const { id, demo } = owner(res);
+    if (demo) return res.status(503).json({ error: 'Scheduled Gmail sync is disabled in this workspace' });
+    const settings = z.object({ syncEnabled: z.boolean() }).strict().parse(req.body);
+    if (settings.syncEnabled && !gmailConfigured()) return res.status(503).json({ error: 'Gmail is not configured' });
+    const result = await db.gmailConnection.update({ where: { userId: id }, data: settings,
+      select: { syncEnabled: true } });
+    return res.json(result);
   }));
   app.post('/api/gmail/connect', limitAuth, wrap(async (_req, res) => {
     const { id, demo } = owner(res);
@@ -422,53 +449,13 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       db.application.findFirstOrThrow({ where: { id: String(req.params.id), job: { userId: id } } }),
       db.gmailConnection.findUniqueOrThrow({ where: { userId: id } }),
     ]);
-    if (!item.gmailThreadId || !item.gmailMessageId || !item.recipient || item.gmailMailbox !== connection.mailbox) {
-      return res.status(409).json({ error: 'The application has no verifiable thread for the connected Gmail account' });
-    }
-    if (item.status === 'sending' && item.sentAt && Date.now() - item.sentAt.getTime() < 60000) {
-      return res.status(409).json({ error: 'A send attempt is still in progress' });
-    }
-    let evidence: ReturnType<typeof threadEvidence>;
     try {
-      const token = await accessToken(loadToken(connection.encryptedToken, id));
-      evidence = threadEvidence(await readThread(token, item.gmailThreadId), item.gmailMessageId, item.recipient);
-    } catch {
-      return res.status(502).json({ error: 'Unable to sync this Gmail thread' });
+      const result = await syncTrackedGmailThread(db, item, connection);
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof GmailSyncError) return res.status(error.status).json({ error: error.message });
+      throw error;
     }
-    if (!evidence.delivered) return res.status(409).json({ error: 'The sent message is currently unverified' });
-    const next = evidence.replyId ? 'recruiter_replied' : 'applied';
-    const mayAdvance = ['sending', 'delivery_uncertain', 'applied'].includes(item.status) && item.status !== next;
-    const newReply = Boolean(evidence.replyId && evidence.replyId !== item.gmailReplyId);
-    if (!mayAdvance && !newReply) return res.json({ status: item.status });
-    const updated = await db.$transaction(async tx => {
-      const thread = await tx.emailThread.upsert({
-        where: { userId_externalId: { userId: id, externalId: item.gmailThreadId! } },
-        create: { userId: id, externalId: item.gmailThreadId, mailbox: connection.mailbox, subject: item.subject },
-        update: { mailbox: connection.mailbox, subject: item.subject },
-      });
-      await tx.emailMessage.upsert({
-        where: { threadId_externalId: { threadId: thread.id, externalId: item.gmailMessageId! } },
-        create: { threadId: thread.id, externalId: item.gmailMessageId, direction: 'outbound', subject: item.subject, sentAt: item.sentAt, metadata: { verified: evidence.delivered } },
-        update: { sentAt: item.sentAt, metadata: { verified: evidence.delivered } },
-      });
-      const record = await tx.application.update({
-        where: { id: item.id, status: item.status, gmailReplyId: item.gmailReplyId },
-        data: { status: mayAdvance ? next : item.status, gmailReplyId: evidence.replyId, emailThreadId: thread.id,
-          ...(mayAdvance ? { events: { create: { status: next } } } : {}) },
-      });
-      if (newReply) {
-        await tx.emailMessage.upsert({
-          where: { threadId_externalId: { threadId: thread.id, externalId: evidence.replyId! } },
-          create: { threadId: thread.id, externalId: evidence.replyId, direction: 'inbound', category: evidence.category ?? 'tracked_reply', metadata: { classification: 'Subject-only signal for candidate review' } },
-          update: { category: evidence.category ?? 'tracked_reply' },
-        });
-        await tx.notification.create({ data: { userId: id, kind: 'recruiter_reply', message: `New recruiter reply for ${item.subject}` } });
-        await tx.decisionEvent.create({ data: { jobId: item.jobId, step: 'email_monitoring', outcome: evidence.category ?? 'tracked_reply',
-          detail: { classification: 'Subject-only signal for candidate review', replyId: evidence.replyId } } });
-      }
-      return record;
-    });
-    return res.json(updated);
   }));
 
   app.get('/api/profile', wrap(async (_req, res) => res.json(await userProfile(owner(res).id))));
@@ -589,6 +576,35 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       return res.status(502).json({ error: 'Job board unavailable or returned unsupported data' });
     }
   }));
+  app.post('/api/jobs/company-page', limitAuth, wrap(async (req, res) => {
+    const { url } = companyPageInput.parse(req.body);
+    const approvedUrl = authorizedCompanyPage(url);
+    if (owner(res).demo || !approvedUrl) return res.status(403).json({ error: 'This employer page is not approved for import' });
+    try {
+      return res.json(await importCompanyPage(db, owner(res).id, approvedUrl));
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'company_page_import_failed', type: error instanceof Error ? error.name : 'UnknownError' }));
+      return res.status(502).json({ error: 'The employer page is unavailable or does not contain a supported posting' });
+    }
+  }));
+  app.post('/api/jobs/:id/recruiters/official', limitAuth, wrap(async (req, res) => {
+    const { url } = companyPageInput.parse(req.body);
+    const job = await userJob(res, String(req.params.id));
+    const approvedUrl = approvedRecruitmentUrl(job.company, url);
+    if (owner(res).demo || !approvedUrl) return res.status(403).json({ error: 'This source is not approved for the selected employer' });
+    const html = await fetchSourceText(approvedUrl, fetch).catch(() => null);
+    if (html === null) return res.status(502).json({ error: 'The recruitment source is unavailable' });
+    const contacts = extractPublishedRecruitmentContacts(html, approvedUrl);
+    const count = await db.$transaction(async tx => {
+      const added = await tx.recruiterContact.createMany({ skipDuplicates: true, data: contacts.map(contact => ({
+        ...contact, jobId: job.id, userId: owner(res).id, company: job.company, name: '', role: 'Recruitment contact', source: 'approved_employer_page',
+      })) });
+      await tx.decisionEvent.create({ data: { jobId: job.id, step: 'recruiter_discovery', outcome: 'completed',
+        detail: { source: approvedUrl, found: contacts.length, added: added.count } } });
+      return added.count;
+    });
+    return res.json({ found: contacts.length, created: count });
+  }));
   app.get('/api/automation', wrap(async (_req, res) => res.json(await db.discoverySchedule.findMany({
     where: { userId: owner(res).id }, include: { runs: { take: 10, orderBy: { createdAt: 'desc' } } },
   }))));
@@ -603,7 +619,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     return res.json({ execution: {
       id: execution.id, agent: execution.agent, action: execution.action, status: execution.status,
       startedAt: execution.startedAt, finishedAt: execution.finishedAt, durationMs: execution.durationMs,
-    }, runtime: metadata.runtime ?? null, toolTrace: Array.isArray(metadata.toolTrace) ? metadata.toolTrace : [] });
+    }, runtime: metadata.runtime ?? null, toolTrace: normalizeToolTrace(metadata.toolTrace) });
   }));
   app.get('/api/automation/:id/preview', wrap(async (req, res) => {
     const schedule = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
@@ -675,23 +691,32 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       userProfile(id),
       db.job.findMany({ where: { userId: id }, include: { checks: { take: 1, orderBy: { createdAt: 'desc' } } }, orderBy: { createdAt: 'desc' }, take: 100 }),
     ]);
+    const provider = configuredLocalEmbeddingProvider();
+    const semantic = provider
+      ? await rankSemanticListings(db, id, provider, [candidate.roles, ...candidate.skills].filter(Boolean).join(', '), jobs).catch(() => [])
+      : [];
+    const semanticByJob = new Map(semantic.map(item => [item.jobId, item]));
     const opportunities = jobs.map(job => {
       const report = assess(candidate, job);
       const activityDate = job.sourceUpdatedAt ?? job.sourcePostedAt ?? job.createdAt;
       const ageDays = Math.max(0, Math.floor((Date.now() - activityDate.getTime()) / 86400000));
       const verified = job.checks[0];
-      const risk = verified ? companyRisk(verified.status, typeof verified.evidence === 'object' && verified.evidence && 'limitation' in verified.evidence
-        ? String((verified.evidence as { limitation?: unknown }).limitation ?? '') : '') : report.risk;
+      const risk = combineListingRisk(report.risk, verified ? companyRisk(verified.status,
+        typeof verified.evidence === 'object' && verified.evidence && 'limitation' in verified.evidence
+          ? String(verified.evidence.limitation ?? '') : '') : undefined);
+      const match = semanticByJob.get(job.id);
+      const semanticBoost = match && match.score >= semanticScoreThreshold ? 5 * match.score : 0;
       return {
         id: job.id, title: job.title, company: job.company, score: report.score,
         classification: report.classification, blocked: report.risk.blocked,
         keywords: report.skills, risk, createdAt: job.createdAt,
         rank: report.score + Math.max(0, 10 - ageDays)
-          + (job.url ? 3 : 0) - (report.risk.level === 'caution' ? 10 : 0),
+          + (job.url ? 3 : 0) - (risk.level === 'caution' ? 10 : 0) + semanticBoost,
         rankingEvidence: [`Eligibility score ${report.score}`, job.url ? 'Listing link available' : 'No listing link',
-          report.risk.level === 'caution' ? 'Caution penalty' : 'No caution penalty',
+          risk.level === 'caution' ? 'Caution penalty' : 'No caution penalty',
           job.sourceUpdatedAt ? `Source modified ${ageDays} days ago` : job.sourcePostedAt ? `Source posted ${ageDays} days ago` : `Imported ${ageDays} days ago. Posting date unavailable.`,
-          `Compensation: ${report.compensation.status.replaceAll('_', ' ')}`],
+          `Compensation: ${report.compensation.status.replaceAll('_', ' ')}`,
+          ...(match ? [`Local semantic similarity ${match.score.toFixed(2)} (${match.model})`] : [])],
       };
     }).sort((left, right) => Number(left.blocked) - Number(right.blocked)
       || Number(left.classification === 'ineligible') - Number(right.classification === 'ineligible')
@@ -763,10 +788,10 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
     }
     const policy = await db.automationPolicy.findUnique({ where: { userId: owner(res).id } });
-    const autoApproved = policyCanAutoApprove(policy);
+    const autoApproved = policyCanAutoApprove(policy) && Object.keys(formAnswers).length === 0;
     const initialStatus = autoApproved ? 'approved' : 'awaiting_approval';
     const item = await db.$transaction(async tx => {
-      const created = await tx.application.create({ data: { jobId, subject, body, formAnswers, matchScore: report.score, policyDecision: { autoApproved, policyId: policy?.userId ?? null }, events: { create: { status: initialStatus } }, ...(autoApproved ? { approvals: { create: { action: 'auto_approve', actor: 'automation_policy', detail: { reason: 'Candidate-configured policy', channel: policy?.allowedChannels } } } } : {}) } });
+      const created = await tx.application.create({ data: { jobId, subject, body, formAnswers, status: initialStatus, matchScore: report.score, policyDecision: { autoApproved, policyId: policy?.userId ?? null }, events: { create: { status: initialStatus } }, ...(autoApproved ? { approvals: { create: { action: 'auto_approve', actor: 'automation_policy', detail: { reason: 'Candidate-configured policy', channel: policy?.allowedChannels } } } } : {}) } });
       await tx.decisionEvent.create({ data: { jobId, step: 'draft_preparation', outcome: initialStatus,
         detail: { score: report.score, channel: job.url ? 'browser_handoff_or_email' : 'email' } } });
       return created;

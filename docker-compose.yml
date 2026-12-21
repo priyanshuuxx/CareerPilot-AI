@@ -32,6 +32,10 @@ services:
       DATABASE_URL: postgresql://careerpilot:careerpilot_dev@postgres:5432/careerpilot
       REDIS_URL: redis://redis:6379
       AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-365}
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+      GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI:-}
+      GMAIL_TOKEN_KEY: ${GMAIL_TOKEN_KEY:-}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

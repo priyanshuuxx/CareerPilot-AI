@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { extractPublishedRecruitmentContacts, listingVerificationState, recruitmentChannelEvidence, recruitmentVerificationState } from './company.js';
+import { combineListingRisk, companyRisk, extractPublishedRecruitmentContacts, listingVerificationState, recruitmentChannelEvidence, recruitmentVerificationState } from './company.js';
+
+it('preserves listing risk when an independent registry matches the company name', () => {
+  const match = companyRisk('entity_name_matched', 'Registry verifies legal entity only.');
+  expect(combineListingRisk({ level: 'high_risk', blocked: true, evidence: 'Registration fee' }, match))
+    .toMatchObject({ level: 'high_risk', blocked: true, evidence: expect.stringContaining('Registration fee') });
+  expect(combineListingRisk({ level: 'unverified', blocked: false, evidence: 'Listing unknown' }, match).level)
+    .toBe('unverified');
+});
 
 describe('recruitment channel evidence', () => {
   it('aligns listing and recruiter domains only when both are independently supplied', () => {

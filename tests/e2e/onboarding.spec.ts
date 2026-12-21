@@ -27,6 +27,6 @@ test('resume onboarding at the saved step across reload', async ({ page }, info)
     await expect(page.getByText('BSc Computer Science', { exact: true })).toBeVisible();
     await expect(page.getByText('React, Node.js', { exact: true })).toBeVisible();
   } finally {
-    await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } });
+    await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin } });
   }
 });

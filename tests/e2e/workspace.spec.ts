@@ -57,7 +57,7 @@ test('demo application workflow and accessibility on desktop and mobile', async 
     const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
   } finally {
-    await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } });
+    await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin } });
   }
 });
 
@@ -132,7 +132,7 @@ test('PDF version review, keyword evidence, and optional schedule controls', asy
       await expect(page.getByText('Connect Redis and restart the API to schedule board imports.')).toBeVisible();
     }
   } finally {
-    await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } });
+    await page.request.delete('/api/account', { headers: { Origin: new URL(page.url()).origin } });
   }
 });
 
@@ -163,9 +163,17 @@ test('one-time recovery code resets the password through the account UI', async 
     await page.getByLabel('Password', { exact: true }).fill(newPassword);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Automation', exact: true }).click();
+    await page.getByRole('button', { name: 'Load approval settings' }).click();
+    await page.getByLabel('Draft approval').selectOption('gmail');
+    await page.getByRole('button', { name: 'Save approval settings' }).click();
+    await expect(page.getByText('Approval settings saved.')).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Load approval settings' }).click();
+    await expect(page.getByLabel('Draft approval')).toHaveValue('gmail');
   } finally {
     // Recover a signed-out test account for cleanup if an earlier browser step fails.
-    const options = { headers: { Origin: 'http://localhost:4100' } };
+    const options = { headers: { Origin: new URL(page.url()).origin } };
     const removed = await page.request.delete('/api/account', options);
     if (!removed.ok()) {
       for (const password of [newPassword, oldPassword]) {
