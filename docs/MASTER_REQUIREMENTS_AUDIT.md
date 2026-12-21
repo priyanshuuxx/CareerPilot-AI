@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 70 verified · 0 implemented but unverified · 50 partial · 7 missing · 5 externally blocked.**
+**132 requirements · 71 verified · 0 implemented but unverified · 49 partial · 7 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -74,7 +74,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-064 | Module 7 | Official links, assisted forms and manual handoff | Partially implemented | scripts/assist-form.mjs; apps/api/src/workspace-features.ts | Candidate-approved preview and loopback test, official-site validation remains manual |
 | CP-065 | Module 7 | Resume attachments, answers, deduplication and daily limit | Partially implemented | apps/api/src/index.ts; apps/api/src/quality.ts | Attachments and limits implemented, form answers limited |
 | CP-066 | Module 7 | Dry run shows actions and prevents unapproved external activity | Implemented and verified | apps/api/src/quality.ts; apps/api/src/workspace-features.ts; apps/api/src/index.ts | Quality and automation previews |
-| CP-067 | Module 7 | Pause on sensitive fields, CAPTCHA, unsupported forms, legal declarations and unexpected commitments | Partially implemented | scripts/assist-form.mjs | Fills only named text inputs, blocks POST, broad detection absent |
+| CP-067 | Module 7 | Pause on sensitive fields, CAPTCHA, unsupported forms, legal declarations and unexpected commitments | Implemented and verified | scripts/assist-form.mjs; tests/e2e/handoff.spec.ts | Assisted workflow validates an allow-listed field plan, blocks writes/WebSockets, pauses on CAPTCHA, authentication, file/choice inputs, legal/consent fields and oversized/complex forms. Handoff regression passes. |
 | CP-068 | Module 7 | No claimed submission without confirmation, no unsolicited mass sending or bypass | Implemented and verified | apps/api/src/index.ts; scripts/assist-form.mjs | Local route guards, distinct evidence statuses and blocked browser write fixture. Live Gmail send unavailable. |
 | CP-069 | Module 8 | Minimal Gmail scopes, connect/disconnect and verified authorized sends | Blocked by external dependency | apps/api/src/gmail.ts; apps/api/src/index.ts | OAuth configuration and MIME contracts exist. An authorized test mailbox, app credentials and send permission are required. |
 | CP-070 | Module 8 | Attach resume, link threads, verify Sent and detect tracked replies | Blocked by external dependency | apps/api/src/gmail.ts; apps/api/src/index.ts | Gmail metadata and attachment contracts passed. Live application sending and reply sync remain unverified. |
