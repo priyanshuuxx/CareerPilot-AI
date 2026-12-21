@@ -102,11 +102,12 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   void purgeExpiredAuditLogs(db).catch(() => {});
 
   const rateLimiter = createRateLimiter();
+  const authLimit = Number(process.env.AUTH_RATE_LIMIT ?? (process.env.NODE_ENV === 'production' ? 20 : 100));
   const limitAuth: RequestHandler = (req, res, next) => {
-    void rateLimiter.consume(`auth:${req.ip ?? 'unknown'}`, 20).then(window => {
-    res.set('RateLimit-Limit', '20');
-    res.set('RateLimit-Remaining', String(Math.max(0, 20 - window.count)));
-    if (window.count > 20) return void res.set('Retry-After', String(window.retryAfter)).status(429).json({ error: 'Try again in a minute' });
+    void rateLimiter.consume(`auth:${req.ip ?? 'unknown'}`, authLimit).then(window => {
+    res.set('RateLimit-Limit', String(authLimit));
+    res.set('RateLimit-Remaining', String(Math.max(0, authLimit - window.count)));
+    if (window.count > authLimit) return void res.set('Retry-After', String(window.retryAfter)).status(429).json({ error: 'Try again in a minute' });
     next();
     }).catch(next);
   };
