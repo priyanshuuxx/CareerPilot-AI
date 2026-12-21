@@ -8,12 +8,13 @@ RUN node -e 'process.stdout.write(require("node:tls").getCACertificates("bundled
     && apt-get -o Acquire::https::CaInfo=/tmp/node-roots.pem -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y --no-install-recommends ca-certificates openssl poppler-utils \
     && rm -rf /var/lib/apt/lists/* /tmp/node-roots.pem
 WORKDIR /app
+ENV npm_config_registry=https://registry.npmmirror.com
 
 FROM runtime AS build
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
-RUN npm ci --fetch-retries=2 --fetch-timeout=30000
+RUN npm ci --prefer-online --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 --fetch-timeout=300000
 COPY apps apps
 RUN npm run db:generate && npm run build
 
