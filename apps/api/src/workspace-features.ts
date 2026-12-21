@@ -25,6 +25,32 @@ const tracked = ['applied', 'recruiter_replied', 'simulated', 'simulated_reply',
   'assessment', 'shortlisted', 'interview_scheduled', 'offer_received', 'rejected'] as const;
 const outcomes = ['assessment', 'shortlisted', 'interview_scheduled', 'offer_received', 'rejected', 'withdrawn'] as const;
 
+export function extractProfileSuggestions(text: string, confirmedSkills: string[] = []) {
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  const first = lines[0] ?? '';
+  const name = /^(?:[\p{L}][\p{L}'’-]*\s+){1,3}[\p{L}][\p{L}'’-]*$/u.test(first) && !/resume|profile|curriculum vitae|developer|engineer/i.test(first) ? first : null;
+  const email = lines.flatMap(line => line.match(/[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) ?? []).find(value => z.email().safeParse(value).success) ?? null;
+  const listedSkills = new Set(confirmedSkills.map(skill => skill.toLowerCase()));
+  const skills = lines.flatMap(line => line.match(/^skills\s*:\s*(.+)/i)?.[1]?.split(/[,;|]/) ?? []).map(skill => skill.trim())
+    .filter(skill => skill.length >= 2 && skill.length <= 60 && !listedSkills.has(skill.toLowerCase()));
+  const degree = lines.find(line => /\b(?:B\.?Tech|M\.?Tech|B\.?E\.?|M\.?E\.?|B\.?Sc|M\.?Sc|MBA|Bachelor|Master)\b/i.test(line))?.slice(0, 160) ?? null;
+  const graduationYear = Number(lines.join(' ').match(/\b(?:graduat(?:ed|ion)|class of|batch)\D{0,30}(20\d{2})\b/i)?.[1]) || null;
+  const cgpa = Number(lines.join(' ').match(/\b(?:CGPA|GPA)\s*(?:of|:)?\s*(\d(?:\.\d{1,2})?)\s*(?:\/\s*10)?\b/i)?.[1]) || null;
+  const projectStart = lines.findIndex(line => /^projects?\s*:?$/i.test(line));
+  const projectLines = projectStart >= 0 ? lines.slice(projectStart + 1) : [];
+  const nextSection = projectLines.findIndex(line => /^(?:experience|education|skills|certifications?)\s*:?$/i.test(line));
+  const projects = projectLines.slice(0, nextSection >= 0 ? nextSection : projectLines.length).join('\n').slice(0, 4000) || null;
+  const section = (pattern: RegExp) => {
+    const start = lines.findIndex(line => pattern.test(line));
+    if (start < 0) return null;
+    const remainder = lines.slice(start + 1);
+    const end = remainder.findIndex(line => /^(?:experience|internships?|projects?|education|skills|certifications?)\s*:?$/i.test(line));
+    return remainder.slice(0, end >= 0 ? end : remainder.length).join('\n').slice(0, 4000) || null;
+  };
+  return { name, email, skills: [...new Set(skills)].slice(0, 15), degree, graduationYear, cgpa, projects,
+    experience: section(/^experience\s*:?$/i), internships: section(/^internships?\s*:?$/i) };
+}
+
 export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => Promise<Candidate>, limit: RequestHandler) {
   const router = Router();
   const owner = (res: Response): { id: string; demo: boolean } => res.locals.user;
@@ -212,15 +238,9 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       db.resume.findFirstOrThrow({ where: { id: String(req.params.id), userId: id }, select: { text: true } }),
       getProfile(id),
     ]);
-    const lines = resume.text.split('\n').map(line => line.trim()).filter(Boolean);
-    const first = lines[0] ?? '';
-    const name = /^(?:[\p{L}][\p{L}'’-]*\s+){1,3}[\p{L}][\p{L}'’-]*$/u.test(first) && !/resume|profile|curriculum vitae|developer|engineer/i.test(first)
-      ? first : null;
-    const email = lines.flatMap(line => line.match(/[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) ?? []).find(value => z.email().safeParse(value).success) ?? null;
-    const listedSkills = new Set(candidate.skills.map(skill => skill.toLowerCase()));
-    const skills = lines.flatMap(line => line.match(/^skills\s*:\s*(.+)/i)?.[1]?.split(/[,;|]/) ?? []).map(skill => skill.trim())
-      .filter(skill => skill.length >= 2 && skill.length <= 60 && !listedSkills.has(skill.toLowerCase()));
-    res.json({ name, email, skills: [...new Set(skills)].slice(0, 15), limitation: 'These fields are suggestions from PDF text. Verify them against the original before importing.' });
+    const suggestions = extractProfileSuggestions(resume.text, candidate.skills);
+    res.json({ ...suggestions,
+      limitation: 'These fields are suggestions from PDF text. Verify them against the original before importing.' });
   }));
   router.get('/resumes/:id/reviews', wrap(async (req, res) => res.json(await db.resumeReview.findMany({
     where: { resumeId: String(req.params.id), resume: { userId: owner(res).id } },

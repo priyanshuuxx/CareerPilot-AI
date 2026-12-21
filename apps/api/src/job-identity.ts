@@ -16,3 +16,13 @@ export function listingIdentity(value?: string) {
   }
   return undefined;
 }
+
+function normalizePart(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** Conservative cross-provider identity for canonical ATS postings. */
+export function opportunityIdentity(item: { company: string; title: string; location: string; url?: string | null }) {
+  if (!listingIdentity(item.url ?? undefined)) return undefined;
+  return `opportunity:${normalizePart(item.company)}:${normalizePart(item.title)}:${normalizePart(item.location)}`;
+}

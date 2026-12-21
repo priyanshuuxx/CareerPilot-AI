@@ -88,3 +88,21 @@ it.skipIf(!databaseUrl)('deduplicates an ATS board listing against an existing a
     expect(listingIdentity('https://example.test/fixture/jobs/421')).toBeUndefined();
   } finally { await db.user.delete({ where: { id: owner.id } }); await db.$disconnect(); }
 });
+
+it.skipIf(!databaseUrl)('deduplicates equivalent Greenhouse and Lever listings by conservative opportunity identity', async () => {
+  const { importBoard } = await import('./discovery.js');
+  const db = new PrismaClient({ datasourceUrl: databaseUrl! });
+  const owner = await db.user.create({ data: { email: `${crypto.randomUUID()}@example.test`, passwordHash: 'fixture' } });
+  try {
+    const vacancy = { title: 'Frontend Engineer', description: 'Required skills: React and TypeScript.', location: 'Remote' };
+    const greenhouse = await importBoard(db, { provider: 'greenhouse', board: 'fixture', company: 'Fixture Co' }, owner.id, async () => [{
+      ...vacancy, externalId: 'gh-421', url: 'https://boards.greenhouse.io/fixture/jobs/421',
+    }]);
+    const lever = await importBoard(db, { provider: 'lever', board: 'fixture', company: 'Fixture Co' }, owner.id, async () => [{
+      ...vacancy, externalId: 'lever-421', url: 'https://jobs.lever.co/fixture/123e4567-e89b-12d3-a456-426614174000',
+    }]);
+    expect(greenhouse.imported).toBe(1);
+    expect(lever).toMatchObject({ imported: 0, duplicates: 1 });
+    expect(await db.job.count({ where: { userId: owner.id } })).toBe(1);
+  } finally { await db.user.delete({ where: { id: owner.id } }); await db.$disconnect(); }
+});

@@ -80,7 +80,7 @@ test('PDF version review, keyword evidence, and optional schedule controls', asy
     expect((await pdf).suggestedFilename()).toBe('synthetic.pdf');
 
     await page.getByRole('button', { name: 'Automation', exact: true }).click();
-    if (process.env.REDIS_URL) {
+    if (!(await page.getByText('Connect Redis and restart the API to schedule board imports.').count())) {
       await page.getByLabel('Board name').fill('synthetic-board');
       await page.getByLabel('Company name').fill('Synthetic Company');
       await page.getByRole('button', { name: 'Create discovery schedule' }).click();

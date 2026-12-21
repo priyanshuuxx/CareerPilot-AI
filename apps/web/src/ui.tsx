@@ -78,6 +78,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [focusTarget, setFocusTarget] = useState<{ type: 'analysis' | 'interview'; id: string }>();
   const [dark, setDark] = useState(() => localStorage.getItem('careerpilot-theme') === 'dark');
 
   useEffect(() => {
@@ -93,6 +94,14 @@ export default function App() {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     localStorage.setItem('careerpilot-theme', dark ? 'dark' : 'light');
   }, [dark]);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const target = document.getElementById(`${focusTarget.type}-result-${focusTarget.id}`);
+    if (target) {
+      target.focus();
+      setFocusTarget(undefined);
+    }
+  }, [focusTarget, analysis, interview]);
 
   async function refresh() {
     const [nextProfile, nextJobs, nextApplications, nextResumes, nextSchedules, nextGmail] = await Promise.all([
@@ -301,7 +310,7 @@ export default function App() {
         <div className="jobIcon"><BriefcaseBusiness size={18} /></div>
         <div className="jobInfo"><h3>{job.title}</h3><p>{job.company} · {job.location}{job.source === 'synthetic_demo' ? ' · Synthetic listing' : ''}</p>
           <details><summary>Job description</summary><p className="preserve">{job.description}</p>{job.url && <a href={job.url} target="_blank" rel="noreferrer">Original listing</a>}</details>
-          {interview[job.id] && <details open><summary>Interview practice</summary><ol>{interview[job.id].map(item =>
+          {interview[job.id] && <details open id={`interview-result-${job.id}`} tabIndex={-1}><summary>Interview practice</summary><ol>{interview[job.id].map(item =>
             <li key={item.question}><strong>{item.question}</strong><p>{item.guidance}</p>{item.evidence && <blockquote>{item.evidence}</blockquote>}</li>
           )}</ol></details>}
           {interview[job.id] && <PracticeAnswer job={job} api={api} perform={perform} busy={busy} />}
@@ -310,7 +319,7 @@ export default function App() {
             {job.sourceUpdatedAt && ` · Source updated ${new Date(job.sourceUpdatedAt).toLocaleDateString()}`}
           </p>
           <ListingTools job={job} api={api} perform={perform} busy={busy} ai={Boolean(session?.ai)} demo={Boolean(session?.demo)} />
-          {report && <div className="analysis">
+          {report && <div className="analysis" id={`analysis-result-${job.id}`} tabIndex={-1} aria-label={`Eligibility analysis for ${job.title}`}>
             <div><strong>{report.score}/100</strong><span className="badge">{format(report.classification)}</span><span className="badge amber">{format(report.risk.level)}</span></div>
             {report.classification === 'ineligible' && <p>A mandatory requirement overrides the factor scores below. Final fit is 0/100.</p>}
             <dl className="fit-breakdown">{report.breakdown.map(row => <div key={row.factor}><dt>{row.factor}</dt><dd>{row.points}/{row.max}</dd></div>)}</dl>
@@ -328,11 +337,13 @@ export default function App() {
             const next = await api<Analysis>(`/jobs/${job.id}/analyze`, 'POST');
             setAnalysis(previous => ({ ...previous, [job.id]: next }));
             setNotice(`Analysis ready for ${job.title}. ${format(next.classification)}. Review the evidence on the listing card.`);
+            setFocusTarget({ type: 'analysis', id: job.id });
           })}><Sparkles size={14} /> Analyze</button>
           <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
             const result = await api<{ questions: Interview[] }>(`/jobs/${job.id}/interview`);
             setInterview(previous => ({ ...previous, [job.id]: result.questions }));
             setNotice(`Interview questions are ready on the ${job.title} listing card.`);
+            setFocusTarget({ type: 'interview', id: job.id });
           })}>Practice interview</button>
           {session?.ai && <button className="secondary" disabled={busy} onClick={() => {
             if (!window.confirm('Send the job title and listing excerpts to OpenAI for tailored practice?')) return;
@@ -604,6 +615,9 @@ export default function App() {
           </form>}
           {profile && <ResumeProfileImport resumeId={item.id} api={api} perform={perform} busy={busy} apply={async selection => {
             const data = { ...profile, ...(selection.name && { name: selection.name }), ...(selection.email && { email: selection.email }),
+              ...(selection.degree && { degree: selection.degree }), ...(selection.graduationYear && { graduationYear: selection.graduationYear }),
+              ...(selection.cgpa && { cgpa: selection.cgpa }), ...(selection.projects && { projects: selection.projects }),
+              ...(selection.experience && { experience: selection.experience }), ...(selection.internships && { internships: selection.internships }),
               skills: [...new Set([...profile.skills, ...(selection.skills ?? [])])].slice(0, 50) };
             setProfile(await api<Profile>('/profile', 'PUT', data));
             setAnalysis({});

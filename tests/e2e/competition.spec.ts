@@ -38,10 +38,13 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await expect(page.getByRole('heading', { name: 'CSV QA Fixture' })).toBeVisible();
     const job = page.getByRole('article').filter({ hasText: 'Frontend Engineering Intern' });
     await job.getByRole('button', { name: 'Analyze' }).click();
+    await expect(job.locator('.analysis')).toBeVisible();
+    await expect(job.locator('.analysis')).toBeFocused();
     await job.getByText('Decision timeline and insights').click();
     await job.getByRole('button', { name: 'Simulate eligibility insight' }).click();
     await expect(job.getByText('Synthetic eligibility explanation')).toBeVisible();
     await job.getByRole('button', { name: 'Practice interview' }).click();
+    await expect(job.locator('details[id^="interview-result-"]')).toBeFocused();
     await job.getByLabel('Practice answer').fill('On a class project I built a React interface and learned how to manage component state.');
     await job.getByRole('button', { name: 'Review practice answer' }).click();
     await expect(job.getByText(/Own contribution · Evidence cue found/)).toBeVisible();

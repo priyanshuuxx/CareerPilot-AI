@@ -411,9 +411,9 @@ export function PracticeAnswer({ job, api, perform, busy }: Controls & { job: Li
 }
 
 export function ResumeProfileImport({ resumeId, api, busy, perform, apply }: Controls & {
-  resumeId: string; apply: (selection: { name?: string; email?: string; skills?: string[] }) => Promise<void>;
+  resumeId: string; apply: (selection: { name?: string; email?: string; skills?: string[]; degree?: string; graduationYear?: number; cgpa?: number; projects?: string; experience?: string; internships?: string }) => Promise<void>;
 }) {
-  const [fields, setFields] = useState<{ name: string | null; email: string | null; skills: string[]; limitation: string }>();
+  const [fields, setFields] = useState<{ name: string | null; email: string | null; skills: string[]; degree: string | null; graduationYear: number | null; cgpa: number | null; projects: string | null; experience: string | null; internships: string | null; limitation: string }>();
   const [message, setMessage] = useState('');
   return <details><summary>Review profile suggestions from PDF</summary>
     <button className="secondary" disabled={busy} onClick={() => void perform(async () => setFields(await api(`/resumes/${resumeId}/profile-suggestions`)))}>Extract suggested profile fields</button>
@@ -422,14 +422,27 @@ export function ResumeProfileImport({ resumeId, api, busy, perform, apply }: Con
       const data = new FormData(event.currentTarget);
       const values = { name: data.has('name') ? fields.name ?? undefined : undefined,
         email: data.has('email') ? fields.email ?? undefined : undefined, skills: data.getAll('skill').map(String) };
-      if (!values.name && !values.email && !values.skills.length) { setMessage('Choose at least one field to confirm.'); return; }
-      void perform(async () => { await apply(values); setMessage('Selected fields saved to your confirmed profile.'); });
+      const selected = { ...values,
+        degree: data.has('degree') ? fields.degree ?? undefined : undefined,
+        graduationYear: data.has('graduationYear') ? fields.graduationYear ?? undefined : undefined,
+        cgpa: data.has('cgpa') ? fields.cgpa ?? undefined : undefined,
+        projects: data.has('projects') ? fields.projects ?? undefined : undefined,
+        experience: data.has('experience') ? fields.experience ?? undefined : undefined,
+        internships: data.has('internships') ? fields.internships ?? undefined : undefined };
+      if (!selected.name && !selected.email && !selected.skills.length && !selected.degree && !selected.graduationYear && !selected.cgpa && !selected.projects && !selected.experience && !selected.internships) { setMessage('Choose at least one field to confirm.'); return; }
+      void perform(async () => { await apply(selected); setMessage('Selected fields saved to your confirmed profile.'); });
     }}>
       <p>{fields.limitation}</p>
       {fields.name && <label className="checkField"><input type="checkbox" name="name" /> Use name {fields.name}</label>}
       {fields.email && <label className="checkField"><input type="checkbox" name="email" /> Use email {fields.email}</label>}
+      {fields.degree && <label className="checkField"><input type="checkbox" name="degree" /> Use degree {fields.degree}</label>}
+      {fields.graduationYear && <label className="checkField"><input type="checkbox" name="graduationYear" /> Use graduation year {fields.graduationYear}</label>}
+      {fields.cgpa && <label className="checkField"><input type="checkbox" name="cgpa" /> Use CGPA {fields.cgpa}</label>}
+      {fields.projects && <label className="checkField"><input type="checkbox" name="projects" /> Use extracted projects</label>}
+      {fields.experience && <label className="checkField"><input type="checkbox" name="experience" /> Use extracted experience</label>}
+      {fields.internships && <label className="checkField"><input type="checkbox" name="internships" /> Use extracted internships</label>}
       {fields.skills.map(skill => <label className="checkField" key={skill}><input type="checkbox" name="skill" value={skill} /> Add skill {skill}</label>)}
-      {(fields.name || fields.email || fields.skills.length > 0) ? <button className="primary" disabled={busy}>Confirm selected profile fields</button> : <p>No new fields detected.</p>}
+      {(fields.name || fields.email || fields.degree || fields.graduationYear || fields.cgpa || fields.projects || fields.experience || fields.internships || fields.skills.length > 0) ? <button className="primary" disabled={busy}>Confirm selected profile fields</button> : <p>No new fields detected.</p>}
     </form>}
     {message && <p role="status">{message}</p>}
   </details>;
