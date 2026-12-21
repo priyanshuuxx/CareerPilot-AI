@@ -232,8 +232,9 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         detail: { source, estimatedCostUsd: account.demo ? null : estimateCost(result.inputTokens, result.outputTokens),
           items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: 'toolTrace' in result ? result.toolTrace : [] },
       } });
+      const estimatedCostUsd = account.demo ? null : estimateCost(result.inputTokens, result.outputTokens);
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
-        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null } } });
+        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null, estimatedCostUsd } } });
       return res.json({ ...result, source });
     } catch {
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'failed', error: 'Model output was unavailable or could not be grounded.', finishedAt: new Date(), durationMs: Date.now() - started } });
@@ -275,16 +276,18 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     ]);
     const report = assess(candidate, job);
     const keywords = explicitSkillTerms(job.description, true).slice(0, 25);
-    const comparisons = keywords.map(term => ({
-      term, quote: resume.text.split('\n').find(line => skillPattern(term).test(line))?.trim().slice(0, 250) ?? null,
-    }));
+    const semantic = semanticResumeMatch(resume.text, job.description);
+    const comparisons = keywords.map(term => {
+      const match = semantic.find(item => item.term.toLowerCase() === term.toLowerCase());
+      return { term, quote: match?.evidence ?? null, confidence: match?.confidence ?? 0 };
+    });
     const verified = report.skills.map(skill => skill.skill);
     const artifact = {
       comparisons,
       suggestions: comparisons.filter(item => !item.quote).map(item => `Add evidence for ${item.term} only if you can demonstrate it.`),
       introduction: `I’m interested in the ${job.title} role.${verified.length ? ` My profile lists ${verified.join(', ')}.` : ''} I would be glad to discuss work that is relevant to the role.`,
       coverLetter: `Dear ${job.company} hiring team,\n\nI’m applying for the ${job.title} position.${verified.length ? ` I have listed ${verified.join(', ')} in my profile.` : ''}\n\nThank you for your consideration.`,
-      formAnswers: [{ question: 'Why are you interested in this role?', suggestion: `Name one responsibility from the ${job.title} listing and relate it to a verified project or experience.` }],
+      formAnswers: [{ question: 'Why are you interested in this role?', suggestion: `Name one responsibility from the ${job.title} listing and relate it to a verified project or experience. Do not add a claim not present in your profile or resume.`, evidence: comparisons.filter(item => item.quote).slice(0, 2) }],
     };
     const review = await db.$transaction(async tx => {
       const saved = await tx.resumeReview.create({ data: { jobId, resumeId: resume.id, artifact } });
@@ -371,6 +374,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     if (item.status !== 'approved' || review.report.risk.blocked || review.report.classification === 'ineligible' || !url.success) {
       return res.status(422).json({ error: 'An approved, eligible draft and HTTPS listing are required for browser handoff' });
     }
+    await db.application.update({ where: { id: item.id }, data: { actionEvidence: { action: 'browser_handoff', authorization: 'candidate_approved', destination: url.data, fields: ['name', 'email', 'message'], generatedAt: new Date().toISOString() } } });
     await db.decisionEvent.create({ data: { jobId: item.jobId, step: 'browser_handoff', outcome: 'previewed',
       detail: { destination: companyDomain(url.data), fields: ['name', 'email', 'message'] } } });
     return res.json({ url: url.data, fields: { name: candidate.name, email: candidate.email, message: item.body }, formAnswers: item.formAnswers ?? {}, steps: [
