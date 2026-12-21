@@ -146,19 +146,24 @@ export function Activity({ api, perform, busy }: Controls) {
   const [events, setEvents] = useState<Decision[]>();
   const [error, setError] = useState('');
   const [step, setStep] = useState('');
+  const [message, setMessage] = useState('');
   const load = async () => { setEvents(await api<Decision[]>('/activity')); setError(''); };
   useEffect(() => { void load().catch(failure => setError(String(failure.message))); }, [api]);
+  const visible = events?.filter(event => !step || event.step === step) ?? [];
   return <>
     {error && <p role="alert">{error}</p>}
+    {message && <p role="status">{message}</p>}
     <div className="actionRow">
       <label>Activity type <select value={step} onChange={event => setStep(event.target.value)}>
         <option value="">All activity</option>
         {[...new Set(events?.map(event => event.step))].map(item => <option value={item} key={item}>{label(item)}</option>)}
       </select></label>
-      <button className="secondary" disabled={busy} onClick={() => void perform(load)}>Refresh replay</button>
+      <button className="secondary" disabled={busy} onClick={() => void perform(async () => { await load(); setMessage('Activity replay refreshed.'); })}>Refresh replay</button>
     </div>
-    {!events ? <p role="status">Loading activity…</p> : !events.length && <p role="status">Run a fit or company check to record activity.</p>}
-    {events?.filter(event => !step || event.step === step).map(event => <EventCard key={event.id} event={event} />)}
+    {!events && !error && <div className="loading-skeleton" role="status" aria-label="Loading activity replay"><span /><span /><span /></div>}
+    {events && !events.length && <p role="status">Run a fit or company check to record activity.</p>}
+    {events && events.length > 0 && !visible.length && <p role="status">No recorded activity matches this filter.</p>}
+    {visible.map(event => <EventCard key={event.id} event={event} />)}
   </>;
 }
 
