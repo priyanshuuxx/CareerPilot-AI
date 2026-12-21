@@ -1,5 +1,5 @@
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { assess, explicitSkillTerms, skillPattern, type Candidate } from './assessment.js';
 import { checkCompany, companyDomain, listingRecruiters, recruitmentChannelEvidence } from './company.js';
@@ -12,6 +12,7 @@ import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
 import { renderCareerIcs } from './calendar.js';
 import { budgetExceeded, type AgentName } from './agent-budget.js';
+import { normalizeToolTrace, runtimeMetadata, withAgentTimeout } from './agent-runtime.js';
 
 const wrap = (handler: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   (req: Request, res: Response, next: NextFunction) => { void handler(req, res).catch(next); };
@@ -212,9 +213,13 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       ...history.map(row => `Recorded application status ${row.status}: ${row._count._all}`),
     ].map((text, index) => ({ id: `E${index + 1}`, text: text.slice(0, 500) }));
     if (!account.demo && !aiAvailable()) return res.status(503).json({ error: 'Configure the OpenAI provider to generate model-assisted insights' });
+    const agent = task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility' as AgentName;
+    const runtime = runtimeMetadata(account.id, agent);
     const execution = await db.agentExecution.create({ data: {
-      userId: account.id, agent: task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility',
-      action: task, status: 'running', metadata: { jobId: job.id, resumeId: resumeId ?? null, source: account.demo ? 'synthetic' : 'openai' },
+      userId: account.id, agent, action: task, status: 'running', metadata: {
+        jobId: job.id, resumeId: resumeId ?? null, source: account.demo ? 'synthetic' : 'openai', runtime,
+        toolTrace: [],
+      },
     } });
     try {
       const result = account.demo ? {
@@ -225,10 +230,9 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
               task === 'resume' ? 'Highlight only profile skills with evidence in the selected resume.' : 'Prioritize one recurring job requirement and build a small project that demonstrates it.',
           evidence: [evidence[0], evidence.at(-1)!],
         }], inputTokens: undefined, outputTokens: undefined,
-      } : await runGroundedAi(task, evidence);
+      } : await withAgentTimeout(runGroundedAi(task, evidence), runtime.timeoutMs);
       const source = account.demo ? 'synthetic' : 'openai';
       const estimatedCostUsd = account.demo ? undefined : (estimateCost(result.inputTokens, result.outputTokens) ?? undefined);
-      const agent = task === 'application' ? 'application' : task === 'resume' ? 'resume' : task === 'recommendations' ? 'analytics' : 'eligibility' as AgentName;
       if (!account.demo && budgetExceeded(agent, { inputTokens: result.inputTokens, outputTokens: result.outputTokens, estimatedCostUsd })) {
         await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'budget_exceeded', error: 'Configured agent token or cost budget exceeded.', finishedAt: new Date(), durationMs: Date.now() - started } });
         return res.status(429).json({ error: 'Configured AI budget exceeded. Adjust the agent budget or try again later.' });
@@ -237,10 +241,11 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         durationMs: Date.now() - started, model: account.demo ? null : process.env.OPENAI_MODEL,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
         detail: { source, estimatedCostUsd: estimatedCostUsd ?? null,
-          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: 'toolTrace' in result ? result.toolTrace : [] },
+          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: JSON.parse(JSON.stringify('toolTrace' in result ? result.toolTrace : [])) },
       } });
+      const toolTrace = normalizeToolTrace('toolTrace' in result ? result.toolTrace : []);
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
-        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null, estimatedCostUsd: estimatedCostUsd ?? null, budget: agent } } });
+        metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null, estimatedCostUsd: estimatedCostUsd ?? null, budget: agent, runtime, toolTrace } as Prisma.InputJsonValue } });
       return res.json({ ...result, source });
     } catch {
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'failed', error: 'Model output was unavailable or could not be grounded.', finishedAt: new Date(), durationMs: Date.now() - started } });
