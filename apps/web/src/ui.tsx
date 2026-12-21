@@ -302,7 +302,7 @@ export default function App() {
   }
 
   function renderJobs(list: Job[]) {
-    if (!list.length) return <div className="empty"><BriefcaseBusiness /><h3>No jobs to show</h3><button className="secondary" onClick={openImport}>Import a job</button></div>;
+    if (!list.length) return <div className="empty" role="status"><BriefcaseBusiness /><h3>No jobs to show</h3><button className="secondary" onClick={openImport}>Import a job</button></div>;
     return <div className="jobList">{list.map(job => {
       const report = analysis[job.id];
       const tracked = applications.some(item => item.job.id === job.id);
@@ -488,7 +488,7 @@ export default function App() {
             <ul>{item.keywords.map(keyword => <li key={keyword.skill}>{keyword.skill} → {keyword.evidence}</li>)}</ul>
           </article>)}
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).length === 0
-          && <div className="empty">No listings with evidence for this selection.</div>}
+          && <div className="empty" role="status">No listings with evidence for this selection.</div>}
       </> : <div className="empty" role="status">{loadingIntelligence ? 'Evaluating your opportunities…' : 'Opportunity analysis is unavailable.'}</div>)}
       {page === 'Company checks' && <CompanyIntelligence jobs={jobs} api={api} perform={perform} busy={busy} />}
       {page === 'Recruiters' && <Recruiters jobs={jobs} api={api} perform={perform} busy={busy} />}
@@ -517,7 +517,7 @@ export default function App() {
             downloadFile('careerpilot-applications.csv', csv, 'text/csv');
           }}>Export CSV</button>
         </div>}
-        {!applications.length && <div className="empty"><h2>No application drafts</h2><button className="secondary" onClick={() => setPage('Discover jobs')}>Browse jobs</button></div>}
+        {!applications.length && <div className="empty" role="status"><h2>No application drafts</h2><button className="secondary" onClick={() => setPage('Discover jobs')}>Browse jobs</button></div>}
         <div className="tracker-filters">
           <label>Tracker view<select value={trackerMode} onChange={event => setTrackerMode(event.target.value === 'board' ? 'board' : 'list')}>
             <option value="list">List</option><option value="board">Kanban</option>
@@ -692,7 +692,7 @@ export default function App() {
           <button className="primary" disabled={busy}>Create discovery schedule</button>
         </form>}
         <div className="sectionHead"><h2>Discovery schedules</h2><button className="secondary" disabled={busy} onClick={() => void perform(refresh)}>Refresh activity</button></div>
-        {!schedules.length && <div className="empty">No schedules have been created.</div>}
+        {!schedules.length && <div className="empty" role="status">No schedules have been created.</div>}
         {schedules.map(schedule => <section className="form" key={schedule.id}>
           <h3>{schedule.company} · {schedule.provider}/{schedule.board}</h3>
           <p>{schedule.enabled ? `Next import ${new Date(schedule.nextRun).toLocaleString()}` : schedule.stopped ? 'Stopped' : 'Paused'}</p>

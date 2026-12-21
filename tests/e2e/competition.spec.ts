@@ -108,6 +108,7 @@ test('competition features share one persistent synthetic workspace', async ({ p
     await page.locator('.impact-chart button').first().click();
     await expect(page.getByText(/records created/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Recorded impact and learning' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Evidence-based learning roadmap' })).toBeVisible();
     await nav('Activity replay');
     await page.getByLabel('Activity type').selectOption('resume_review');
     await expect(page.getByText(/Resume review · Awaiting candidate review/)).toBeVisible();

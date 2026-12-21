@@ -371,6 +371,14 @@ type ImpactData = {
   activity: { day: string; count: number }[]; evaluated: number; drafts: number; estimatedMinutes: number; estimateBasis: string;
 };
 
+function learningRoadmap(term: string): string[] {
+  return [
+    `Review the ${term} evidence in the linked listings and note the capability being requested.`,
+    `Build or document one small ${term} example in a project you can explain honestly.`,
+    `Re-run the fit check before using ${term} in an application so the evidence stays current.`,
+  ];
+}
+
 export function Impact({ api, perform, busy }: Controls) {
   const [data, setData] = useState<ImpactData>();
   const [error, setError] = useState('');
@@ -400,7 +408,15 @@ export function Impact({ api, perform, busy }: Controls) {
     <h3>Skills seen in {data.sampleJobs} recent listings</h3>
     <ul>{data.skills.slice(0, 10).map(skill => <li key={skill.term}>{skill.term} · {skill.count} listings · {skill.confirmed ? 'Present in profile' : 'Review as a possible skill gap'}</li>)}</ul>
     <h3>Learning recommendations</h3>
-    <ul>{data.skills.filter(skill => !skill.confirmed).slice(0, 3).map(skill => <li key={skill.term}>Prioritize {skill.term}. It appeared in {skill.count} distinct listings and has no profile match.</li>)}</ul>
+    <section aria-label="Evidence-based learning roadmap">
+      <h4>Evidence-based learning roadmap</h4>
+      <p>These steps are generated from recurring listing evidence. They are planning prompts, not claims that a course or credential was completed.</p>
+      {data.skills.filter(skill => !skill.confirmed).slice(0, 3).map(skill => <details key={skill.term}>
+        <summary>{skill.term} · seen in {skill.count} listing{skill.count === 1 ? '' : 's'}</summary>
+        <ol>{learningRoadmap(skill.term).map(step => <li key={step}>{step}</li>)}</ol>
+      </details>)}
+      {!data.skills.some(skill => !skill.confirmed) && <p role="status">No unconfirmed skill gaps in this period.</p>}
+    </section>
     <h3>{data.demo ? 'Synthetic source outcomes' : 'Source outcomes from verified Gmail history'}</h3>
     <ul>{data.sources.map(source => <li key={source.source}>{label(source.source)} · {source.replies}/{source.attempts} responses
       {source.rate !== null ? ` (${Math.round(source.rate * 100)}%)` : ''}{source.attempts > 0 && source.attempts < 5 ? ' · small sample' : ''}</li>)}</ul>
