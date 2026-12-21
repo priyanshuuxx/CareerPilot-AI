@@ -147,8 +147,21 @@ export function Activity({ api, perform, busy }: Controls) {
   const [error, setError] = useState('');
   const [step, setStep] = useState('');
   const [message, setMessage] = useState('');
+  const [liveFeed, setLiveFeed] = useState<{ type: string; createdAt: string; data: Record<string, unknown> }[]>([]);
   const load = async () => { setEvents(await api<Decision[]>('/activity')); setError(''); };
   useEffect(() => { void load().catch(failure => setError(String(failure.message))); }, [api]);
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return undefined;
+    const source = new EventSource('/api/events');
+    source.onmessage = event => {
+      try {
+        const next = JSON.parse(event.data) as { type: string; createdAt: string; data: Record<string, unknown> };
+        setLiveFeed(current => [next, ...current].slice(0, 8));
+      } catch { /* Ignore malformed provider data; the replay remains authoritative. */ }
+    };
+    source.onerror = () => setError('Live activity feed is unavailable; replay refresh remains available.');
+    return () => source.close();
+  }, []);
   const visible = events?.filter(event => !step || event.step === step) ?? [];
   return <>
     {error && <p role="alert">{error}</p>}
@@ -161,6 +174,13 @@ export function Activity({ api, perform, busy }: Controls) {
       <button className="secondary" disabled={busy} onClick={() => void perform(async () => { await load(); setMessage('Activity replay refreshed.'); })}>Refresh replay</button>
     </div>
     {!events && !error && <div className="loading-skeleton" role="status" aria-label="Loading activity replay"><span /><span /><span /></div>}
+    <section className="evidence-card" aria-labelledby="live-feed-heading">
+      <h3 id="live-feed-heading">Live activity feed</h3>
+      {!liveFeed.length && <p aria-live="polite">Waiting for new owner-scoped activity events.</p>}
+      {liveFeed.length > 0 && <ol className="live-feed">{liveFeed.map((item, index) => <li key={`${item.createdAt}-${index}`}>
+        <strong>{label(item.type)}</strong> · {new Date(item.createdAt).toLocaleString()}<pre className="preserve">{JSON.stringify(item.data)}</pre>
+      </li>)}</ol>}
+    </section>
     {events && !events.length && <p role="status">Run a fit or company check to record activity.</p>}
     {events && events.length > 0 && !visible.length && <p role="status">No recorded activity matches this filter.</p>}
     {visible.map(event => <EventCard key={event.id} event={event} />)}
