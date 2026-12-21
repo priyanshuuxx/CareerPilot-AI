@@ -203,6 +203,8 @@ test('workspace controls persist across reloads and show honest empty states', a
     await page.goto('/?page=Saved%20jobs');
     await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
     await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
+    await page.goBack();
     await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible();
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Delete account' }).click();
