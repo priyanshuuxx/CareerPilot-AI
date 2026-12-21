@@ -24,9 +24,12 @@ it.skipIf(!redis)('shares one scheduler and one global job slot between worker p
     expect(await inspection.getJobSchedulersCount()).toBe(1);
     expect(await inspection.getJobScheduler('tracked-mailbox-clock')).toMatchObject({ every: 60_000 });
   } finally {
-    await Promise.all(processes.map(process => process.close()));
+    await Promise.all(processes.map(process => process.close(true)));
     await inspection.obliterate({ force: true });
-    await inspection.close();
+    // Force-disconnect the disposable inspection client. A graceful ioredis
+    // QUIT can reject after Vitest has completed when the Redis service closes
+    // the socket concurrently; this test does not need that client anymore.
+    inspection.disconnect();
     await db.$disconnect();
     vi.unstubAllEnvs();
   }

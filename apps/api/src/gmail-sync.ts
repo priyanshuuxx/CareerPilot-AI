@@ -131,5 +131,5 @@ export async function startGmailSyncWorker(db: PrismaClient, redisUrl: string, n
   }
   const worker = new Worker(name, () => syncScheduledGmail(db), { connection });
   worker.on('error', reportError);
-  return { close: async () => { await worker.close(); await queue.close(); } };
+  return { close: async (force = false) => { await worker.close(force); await queue.close(); } };
 }
