@@ -83,6 +83,13 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
       where: { id }, create: { id, status: 'running', scheduleId: schedule.id },
       update: { status: 'running' },
     });
+    const execution = await db.agentExecution.create({ data: {
+      userId: schedule.userId, agent: 'discovery', action: 'import_board', status: 'running',
+      metadata: { scheduleId: schedule.id, provider: schedule.provider, board: schedule.board },
+    } });
+    const finishExecution = async (status: string, error?: string) => db.agentExecution.update({
+      where: { id: execution.id }, data: { status, error, finishedAt: new Date(), durationMs: Date.now() - execution.startedAt.getTime() },
+    });
     try {
       // Fetch before starting the database transaction so the remote request holds no locks.
       const provider = schedule.provider === 'greenhouse' ? 'greenhouse' : 'lever';
@@ -119,6 +126,7 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
         }
         await tx.discoveryRun.update({ where: { id }, data: { status: 'completed', imported: result.imported, prepared, error: null } });
       });
+      await finishExecution('completed');
     } catch (error) {
       const terminal = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       await db.$transaction(async tx => {
@@ -130,6 +138,7 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
           });
         }
       });
+      await finishExecution('failed', error instanceof Error ? error.message.slice(0, 500) : 'Discovery failed');
       throw error;
     }
   }, { connection, concurrency: 2 });
