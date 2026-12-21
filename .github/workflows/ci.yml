@@ -41,6 +41,8 @@ jobs:
       - run: npm run db:generate && npm run db:migrate
       - run: npx prisma migrate diff --from-schema-datasource apps/api/prisma/schema.prisma --to-schema-datamodel apps/api/prisma/schema.prisma --exit-code
       - run: npm run lint && npm run typecheck && npm test && npm run build
+      - name: Verify standalone worker artifact
+        run: test -f apps/api/dist/worker.js
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm audit --audit-level=high
