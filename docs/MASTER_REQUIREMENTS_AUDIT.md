@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 67 verified · 0 implemented but unverified · 52 partial · 8 missing · 5 externally blocked.**
+**132 requirements · 68 verified · 0 implemented but unverified · 52 partial · 7 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -37,7 +37,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-027 | Module 2 | Job source adapters and public Greenhouse and Lever imports | Implemented and verified | apps/api/src/sources.ts; apps/api/src/discovery.ts | Provider contracts and prior live read-only imports |
 | CP-028 | Module 2 | User-pasted descriptions and URLs, including copied LinkedIn postings | Implemented and verified | apps/api/src/index.ts; apps/web/src/ui.tsx | Pasted descriptions, attributed links and a bounded CSV workflow exercised in Chrome. |
 | CP-029 | Module 2 | LinkedIn URL-only and direct company-site ingestion | Missing | apps/api/src/sources.ts | No direct fetch or scrape |
-| CP-030 | Module 2 | Internshala, Naukri, Indeed, Wellfound, Foundit, Unstop and Hirist permitted integrations | Missing | apps/api/src/sources.ts | Use manual text with attribution, no named adapters |
+| CP-030 | Module 2 | Internshala, Naukri, Indeed, Wellfound, Foundit, Unstop and Hirist permitted integrations | Implemented and verified | apps/api/src/sources.ts; apps/api/src/index.ts; apps/api/src/sources.test.ts | Named permission-safe manual-source adapters normalize user-pasted listings for all requested boards, preserve attribution, validate URLs and never scrape or bypass access controls. Focused adapter tests pass. |
 | CP-031 | Module 2 | Official feeds and authorized operations with CAPTCHA and access controls respected | Implemented and verified | apps/api/src/sources.ts; scripts/assist-form.mjs | Fixed feed contracts and blocked-write fixture |
 | CP-032 | Module 2 | Normalize title, company, location, description, URL and source | Implemented and verified | apps/api/src/discovery.ts; apps/api/prisma/schema.prisma | Adapter contracts and PostgreSQL |
 | CP-033 | Module 2 | Normalize salary or stipend, experience, graduation, academics and skill requirements | Partially implemented | apps/api/src/assessment.ts | Comparable salary ranges and experience are parsed with evidence. Other currencies, periods and normalized database values remain limited. |

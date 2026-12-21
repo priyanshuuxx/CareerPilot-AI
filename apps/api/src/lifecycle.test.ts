@@ -46,6 +46,9 @@ describe.skipIf(!url)('PostgreSQL lifecycle', () => {
       await bob.post(`/api/applications/${draft.id}/transition`).send({ action: 'approve' }).expect(404);
       await alice.patch(`/api/applications/${draft.id}/draft`).send({ subject: 'Updated subject', body: 'Reviewed text.' }).expect(204);
       await alice.post(`/api/applications/${draft.id}/transition`).send({ action: 'approve' }).expect(200);
+      expect(await db.approval.count({ where: { applicationId: draft.id, action: 'approve' } })).toBe(1);
+      expect(await db.auditLog.count({ where: { action: { contains: 'transition' } } })).toBeGreaterThan(0);
+      await alice.get('/api/notifications').expect(200, []);
       await alice.post(`/api/applications/${draft.id}/transition`).send({ action: 'simulate' }).expect(403);
       await alice.post('/api/auth/logout').expect(204);
       await alice.get('/api/profile').expect(401);

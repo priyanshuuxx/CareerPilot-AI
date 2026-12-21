@@ -16,7 +16,7 @@ import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
-import { boardInput } from './sources.js';
+import { boardInput, normalizeManualBoardListing } from './sources.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
 import {
@@ -220,6 +220,14 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
 
   app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable() }));
+  app.get('/api/notifications', wrap(async (_req, res) => res.json(await db.notification.findMany({
+    where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' }, take: 50,
+  }))));
+  app.patch('/api/notifications/:id/read', wrap(async (req, res) => {
+    const result = await db.notification.updateMany({ where: { id: String(req.params.id), userId: owner(res).id }, data: { readAt: new Date() } });
+    if (!result.count) return res.status(404).json({ error: 'Notification not found' });
+    return res.status(204).end();
+  }));
   app.post('/api/auth/logout', wrap(async (req, res) => {
     await db.session.deleteMany({ where: { tokenHash: digest(tokenFrom(req)!) } });
     res.clearCookie('careerpilot_session', cookie).status(204).end();
@@ -473,6 +481,13 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const data = jobSchema.parse(req.body);
     const fingerprint = manualFingerprint(data);
     const job = await db.job.create({ data: { ...data, fingerprint, listingKey: listingIdentity(data.url), source: 'manual', userId: owner(res).id } });
+    res.status(201).json(job);
+  }));
+  app.post('/api/jobs/manual-source', limitAuth, wrap(async (req, res) => {
+    const listing = normalizeManualBoardListing(req.body);
+    const data = jobSchema.parse({ title: listing.title, company: listing.company, location: listing.location,
+      description: listing.description, url: listing.url });
+    const job = await db.job.create({ data: { ...data, fingerprint: manualFingerprint(data), listingKey: listingIdentity(data.url), source: listing.source, userId: owner(res).id } });
     res.status(201).json(job);
   }));
   app.post('/api/jobs/csv', limitAuth, wrap(async (req, res) => {

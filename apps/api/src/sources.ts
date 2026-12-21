@@ -6,6 +6,20 @@ export const boardInput = z.object({
   company: z.string().trim().min(1).max(160),
 });
 
+/** Named, permission-safe adapters for user-pasted listings from major job boards.
+ * These adapters normalize supplied text and never scrape or bypass access controls. */
+export const manualBoardInput = z.object({
+  provider: z.enum(['linkedin', 'internshala', 'naukri', 'indeed', 'wellfound', 'foundit', 'unstop', 'hirist']),
+  title: z.string().trim().min(1).max(200), company: z.string().trim().min(1).max(160),
+  location: z.string().trim().min(1).max(160).default('Unspecified'), description: z.string().trim().min(20).max(100000),
+  url: z.string().url().max(2048),
+});
+
+export function normalizeManualBoardListing(input: z.input<typeof manualBoardInput>) {
+  const value = manualBoardInput.parse(input);
+  return { ...value, source: value.provider, description: plainText(value.description) };
+}
+
 const greenhouse = z.object({ jobs: z.array(z.object({
   id: z.number(), title: z.string(), absolute_url: z.string(), content: z.string().nullish(),
   first_published: z.unknown().optional(), updated_at: z.unknown().optional(),
