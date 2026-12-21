@@ -2,11 +2,11 @@ import { Router, type Request, type Response, type NextFunction, type RequestHan
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { assess, explicitSkillTerms, skillPattern, type Candidate } from './assessment.js';
-import { checkCompany, companyDomain, listingRecruiters } from './company.js';
+import { checkCompany, companyDomain, listingRecruiters, recruitmentChannelEvidence } from './company.js';
 import { aiAvailable, scoreInterviewAnswer } from './interview-ai.js';
 import { estimateCost } from './openai-transport.js';
 import { aiTasks, runGroundedAi } from './grounded-ai.js';
-import { learningRoadmap, marketSignals, simulationStatus } from './impact.js';
+import { learningRoadmap, marketSignals, simulationStatus, stageCounts } from './impact.js';
 import { reviewPdf } from './resume-document.js';
 import { qualityReview } from './quality.js';
 import { recipientSchema } from './gmail.js';
@@ -90,8 +90,9 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       await db.decisionEvent.create({ data: { jobId: job.id, step: 'company_verification', outcome: 'provider_unavailable', durationMs: Date.now() - started, detail: {} } });
       return res.status(502).json({ error: 'Company registry unavailable. Existing evidence has been retained.' });
     }
+    const channel = recruitmentChannelEvidence(job.url ?? undefined, listingRecruiters(job.description)[0]?.email ?? undefined, job.url ? [companyDomain(job.url)] : []);
     const result = await db.$transaction(async tx => {
-      const check = await tx.companyCheck.create({ data: { ...report, jobId: job.id } });
+      const check = await tx.companyCheck.create({ data: { ...report, evidence: { ...(report.evidence as object), channel }, jobId: job.id } });
       await tx.decisionEvent.create({ data: { jobId: job.id, step: 'company_verification', outcome: report.status,
         durationMs: Date.now() - started, detail: { companyCheckId: check.id, source: report.source } } });
       return check;
@@ -159,7 +160,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     const evaluated = eligibilityJobs.length;
     const drafts = decisionGroups.find(group => group.step === 'draft_preparation')?._count._all ?? 0;
     res.json({
-      demo, sampleJobs: jobs.length, sources, outcomes, skills, roadmap,
+      demo, sampleJobs: jobs.length, sources, outcomes, stageCounts: stageCounts(applications), skills, roadmap,
       activity: [...byDay].sort(([left], [right]) => left.localeCompare(right)).map(([day, count]) => ({ day, count })),
       evaluated, drafts, estimatedMinutes: evaluated * 2 + drafts * 4,
       estimateBasis: 'Illustrative estimate of two minutes per fit check and four minutes per prepared draft. No time study has been conducted.',
@@ -325,6 +326,13 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       body: `Hello ${item.job.company} hiring team,\n\nI am following up on my application for ${item.job.title}. Please let me know if there is anything further I can provide. Thank you for your time.\n\n${candidate.name}`,
     });
   }));
+  router.get('/follow-ups/due', wrap(async (_req, res) => {
+    const items = await db.application.findMany({
+      where: { job: { userId: owner(res).id }, followUpAt: { lte: new Date() }, status: { in: ['applied', 'recruiter_replied', 'external_reported'] } },
+      orderBy: { followUpAt: 'asc' }, take: 50, select: { id: true, followUpAt: true, subject: true, status: true, job: { select: { title: true, company: true } } },
+    });
+    return res.json(items);
+  }));
 
   router.post('/applications/:id/quality', wrap(async (req, res) => {
     const item = await getApplication(req, res);
@@ -349,7 +357,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     }
     await db.decisionEvent.create({ data: { jobId: item.jobId, step: 'browser_handoff', outcome: 'previewed',
       detail: { destination: companyDomain(url.data), fields: ['name', 'email', 'message'] } } });
-    return res.json({ url: url.data, fields: { name: candidate.name, email: candidate.email, message: item.body }, steps: [
+    return res.json({ url: url.data, fields: { name: candidate.name, email: candidate.email, message: item.body }, formAnswers: item.formAnswers ?? {}, steps: [
       'Confirm the destination and that form assistance is permitted.', 'Paste only into fields you recognize.',
       'Stop for CAPTCHAs, sensitive questions, legal declarations, and unexpected commitments.', 'Review and submit the application yourself.',
     ] });
@@ -359,7 +367,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     const data = z.object({
       notes: z.string().trim().max(4000).optional(),
       followUpAt: z.iso.datetime().nullable().optional(),
-      status: z.enum([...outcomes, 'external_reported']).optional(),
+      status: z.enum([...outcomes, 'external_reported', 'recruiter_replied']).optional(),
       submissionReference: z.string().trim().min(4).max(240).optional(),
     }).parse(req.body);
     const { status, submissionReference } = data;
@@ -376,6 +384,12 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         ...(status && status !== item.status ? { events: { create: { status, source: 'candidate', note: submissionReference } } } : {}),
       },
     });
+    if (followUpAt) {
+      await db.notification.create({ data: { userId: owner(res).id, kind: 'follow_up_scheduled', message: `Follow-up scheduled for ${new Date(followUpAt).toISOString()}: ${item.job.title}` } });
+    }
+    if (String(status) === 'recruiter_replied') {
+      await db.notification.create({ data: { userId: owner(res).id, kind: 'recruiter_reply', message: `Recruiter reply recorded for ${item.job.title}` } });
+    }
     return res.json(updated);
   }));
   return router;
