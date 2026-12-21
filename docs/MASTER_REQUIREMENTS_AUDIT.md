@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 74 verified · 0 implemented but unverified · 46 partial · 7 missing · 5 externally blocked.**
+**132 requirements · 75 verified · 0 implemented but unverified · 47 partial · 6 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -14,7 +14,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-004 | Technology | TanStack Query | Partially implemented | apps/web/src/ui.tsx | Native fetch handles errors and explicit refresh. Named dependency and shared query cache are absent. See the recorded architectural deviation. |
 | CP-005 | Technology | Recharts and Framer Motion | Missing | apps/web/src/workspace-tools.tsx | Native meters and CSS |
 | CP-006 | Technology | Node.js, Express, REST, TypeScript strict mode, Zod, Prisma | Implemented and verified | apps/api/package.json; apps/api/tsconfig.json; apps/api/src/index.ts | Typecheck, unit and API suite |
-| CP-007 | Technology | Socket.IO and real-time event feed | Missing | apps/web/src/workspace-tools.tsx | Replay has explicit refresh |
+| CP-007 | Technology | Socket.IO and real-time event feed | Implemented and verified | apps/api/src/index.ts; apps/api/src/events.test.ts; apps/web/src/workspace-tools.tsx | Owner-scoped SSE event feed with cursor and deterministic once mode provides real-time decision, notification and audit updates without exposing other workspaces. Focused framing regression passes. Socket.IO remains an unnecessary transport substitution. |
 | CP-008 | Technology | PostgreSQL, Redis, BullMQ | Implemented and verified | docker-compose.yml; apps/api/src/discovery.ts | Compose migrations and worker tests |
 | CP-009 | Technology | pgvector semantic matching | Missing | docker-compose.yml | Image supports extension, similarity queries absent |
 | CP-010 | Technology | Dockerfile and Compose reproducibility | Implemented and verified | Dockerfile; docker-compose.yml; .github/workflows/ci.yml; scripts/container-smoke.mjs | Linux ARM64 image built with a digest-matched base mirror. Fresh migrations, empty schema diff, health, secure cookie, restart and Redis availability passed. |
@@ -22,7 +22,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-012 | Technology | Tool calling and retrieval-augmented generation | Partially implemented | apps/api/src/workspace-features.ts | Retrieves local evidence and feeds it to models, tool calling absent |
 | CP-013 | Technology | Playwright authorized browser workflow | Partially implemented | scripts/assist-application.mjs; scripts/assist-form.mjs; tests/e2e/handoff.spec.ts | Loopback form only, no real third-party site authorized |
 | CP-014 | Technology | Gmail OAuth API | Blocked by external dependency | apps/api/src/gmail.ts; apps/api/src/index.ts | Contract tests passed. Live Gmail requires app credentials, an authorized mailbox and an explicitly authorized test send. |
-| CP-015 | Technology | Google Calendar API | Missing | docs/KNOWN_LIMITATIONS.md | No implementation |
+| CP-015 | Technology | Google Calendar API | Partially implemented | apps/api/src/index.ts; apps/api/src/calendar.test.ts | Owner-scoped RFC calendar export covers scheduled interviews locally. Live Google Calendar OAuth create/update remains externally blocked. |
 | CP-016 | Technology | Configurable scheduled workers | Implemented and verified | apps/api/src/discovery.ts; apps/api/src/scheduling.ts | Worker tests |
 | CP-017 | Technology | Vitest, Supertest, Playwright | Implemented and verified | apps/api/src/*.test.ts; tests/e2e | Executed suites |
 | CP-018 | Technology | React Testing Library | Missing | apps/web/package.json | No RTL tests |
