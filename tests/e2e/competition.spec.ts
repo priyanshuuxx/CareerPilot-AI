@@ -91,6 +91,8 @@ test('competition features share one persistent synthetic workspace', async ({ p
     expect((await exported).suggestedFilename()).toBe('careerpilot-cover-letter.pdf');
     await nav('Email workspace');
     await expect(page.getByText(/Synthetic recruiter correspondence/)).toBeVisible();
+    await page.getByLabel('Search tracked correspondence').fill('Tern Systems');
+    await expect(page.getByRole('heading', { name: /Frontend Engineering Intern · Tern Systems/ })).toBeVisible();
     await page.getByRole('button', { name: 'Refresh email workspace' }).click();
     await expect(page.getByRole('status')).toContainText('Email workspace refreshed.');
 

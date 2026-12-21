@@ -16,7 +16,22 @@ const emptyJob = { title: '', company: '', location: 'Remote', description: '', 
 const pages = [['Overview', LayoutDashboard], ['Discover jobs', Search], ['Saved jobs', Bookmark], ['Applications', Send], ['Intelligence', Network], ['Analytics', ChartNoAxesCombined], ['Resumes', FileText], ['Automation', Clock3], ['Email workspace', Mail], ['Integrations', Settings], ['Company checks', ShieldCheck], ['Recruiters', Users], ['Activity replay', ScrollText], ['Career twin', UserRound], ['Profile', Settings]] as const;
 type Page = typeof pages[number][0];
 const pageHash = (name: Page) => name.toLowerCase().replace(/ /g, '-');
-const pageFromLocation = (): Page => pages.find(([name]) => `#${pageHash(name)}` === location.hash)?.[0] ?? 'Overview';
+const pageFromLocation = (): Page => {
+  const hashPage = pages.find(([name]) => `#${pageHash(name)}` === location.hash)?.[0];
+  const queryPage = new URLSearchParams(location.search).get('page');
+  return hashPage ?? pages.find(([name]) => name === queryPage)?.[0] ?? 'Overview';
+};
+
+// Small, deterministic GET cache for read-heavy workspace queries. Mutations and refreshes
+// invalidate it, providing query-style stale-data protection without another runtime dependency.
+const readCache = new Map<string, unknown>();
+async function cachedApi<T>(path: string): Promise<T> {
+  if (readCache.has(path)) return readCache.get(path) as T;
+  const value = await api<T>(path);
+  readCache.set(path, value);
+  return value;
+}
+function clearReadCache() { readCache.clear(); }
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -85,7 +100,7 @@ export default function App() {
     if (!session || page !== 'Intelligence' || intelligence) return;
     let current = true;
     setLoadingIntelligence(true);
-    void api<Intelligence>('/intelligence').then(value => { if (current) setIntelligence(value); })
+    void cachedApi<Intelligence>('/intelligence').then(value => { if (current) setIntelligence(value); })
       .catch(error => { if (current) setError(String(error.message)); })
       .finally(() => { if (current) setLoadingIntelligence(false); });
     return () => { current = false; };
@@ -104,6 +119,7 @@ export default function App() {
   }, [focusTarget, analysis, interview]);
 
   async function refresh() {
+    clearReadCache();
     const [nextProfile, nextJobs, nextApplications, nextResumes, nextSchedules, nextGmail] = await Promise.all([
       api<Profile>('/profile'), api<Job[]>('/jobs'), api<Application[]>('/applications'), api<Resume[]>('/resumes'), api<Schedule[]>('/automation'), api<Gmail>('/gmail'),
     ]);
@@ -173,7 +189,7 @@ export default function App() {
     setBusy(true);
     setError('');
     setNotice('');
-    try { await action(); }
+    try { await action(); clearReadCache(); }
     catch (failure) {
       if (failure instanceof ApiError && failure.status === 401 && session) forgetSession();
       setError(failure instanceof Error ? failure.message : 'Request failed');

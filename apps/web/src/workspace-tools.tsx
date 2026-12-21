@@ -479,6 +479,7 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
     followUpAt?: string; job: { title: string; company: string } }[] }>();
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [filter, setFilter] = useState('');
   const load = async () => {
     setError('');
     try { setData(await api('/mailbox')); }
@@ -492,8 +493,10 @@ export function EmailWorkspace({ api, perform, busy }: Controls) {
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {!data && !error && <div className="loading-skeleton" role="status" aria-label="Loading tracked correspondence"><span /><span /><span /></div>}
+    {data && data.entries.length > 0 && <label>Search tracked correspondence<input aria-label="Search tracked correspondence" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Role, company or recipient" /></label>}
     {data?.entries.length === 0 && <p role="status">{data.demo ? 'Simulate a recruiter reply in Applications to see it here.' : 'Send an approved Gmail application to track its thread here.'}</p>}
-    {data?.entries.map(item => <article className="evidence-card" key={item.id}>
+    {data && data.entries.length > 0 && data.entries.filter(item => `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())).length === 0 && <p role="status">No tracked correspondence matches this search.</p>}
+    {data?.entries.filter(item => `${item.job.title} ${item.job.company} ${item.recipient ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())).map(item => <article className="evidence-card" key={item.id}>
       <h3>{item.job.title} · {item.job.company}</h3>
       <p>{data.demo ? 'Synthetic recruiter correspondence' : item.gmailReplyId ? 'Tracked reply detected' : 'Gmail thread tracked'} · {label(item.status)}</p>
       {item.recipient && <p>Recipient {item.recipient}</p>}
