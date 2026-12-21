@@ -120,9 +120,13 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
   }));
   router.post('/jobs/:id/recruiters', wrap(async (req, res) => {
     const job = await getJob(req, res);
+    const account = owner(res);
     const sourceUrl = httpsUrl.safeParse(job.url);
     const matches = listingRecruiters(job.description);
-    const records = matches.map(match => ({ ...match, jobId: job.id, userId: owner(res).id, company: job.company,
+    const execution = await claimAgentExecution(db, account.id, 'recruiter', 'discover_recruiters', { jobId: job.id, source: 'listing_text' });
+    if (!execution) return res.status(409).json({ error: 'The recruiter agent is already running for your workspace' });
+    const started = Date.now();
+    const records = matches.map(match => ({ ...match, jobId: job.id, userId: account.id, company: job.company,
       name: '', role: 'Recruitment contact', source: job.source === 'synthetic_demo' ? 'synthetic_listing' : 'listing_text',
       sourceUrl: sourceUrl.success ? sourceUrl.data : undefined }));
     const created = await db.$transaction(async tx => {
@@ -130,6 +134,8 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       await tx.decisionEvent.create({ data: { jobId: job.id, step: 'recruiter_discovery', outcome: 'completed', detail: { found: matches.length, added: result.count } } });
       return result.count;
     });
+    await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
+      metadata: { jobId: job.id, source: 'listing_text', toolTrace: [{ tool: 'extract_published_recruitment_contacts', input: { source: 'listing_text' }, outputIds: records.map(record => record.email), outputCount: records.length, durationMs: Date.now() - started }] } as Prisma.InputJsonValue } });
     res.json({ found: matches.length, created });
   }));
 
@@ -355,11 +361,18 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
 
   router.get('/applications/:id/follow-up', wrap(async (req, res) => {
     const item = await getApplication(req, res);
-    const candidate = await getProfile(owner(res).id);
+    const account = owner(res);
+    const candidate = await getProfile(account.id);
     if (!tracked.some(status => status === item.status)) return res.status(409).json({ error: 'A recorded submission is required before preparing a follow-up' });
+    const started = Date.now();
+    const execution = await claimAgentExecution(db, account.id, 'follow_up', 'prepare_follow_up', { applicationId: item.id, source: 'deterministic' });
+    if (!execution) return res.status(409).json({ error: 'The follow-up agent is already running for your workspace' });
+    const subject = `Follow-up on ${item.job.title} at ${item.job.company}`;
+    const body = `Hello ${item.job.company} hiring team,\n\nI am following up on my application for ${item.job.title}. Please let me know if there is anything further I can provide. Thank you for your time.\n\n${candidate.name}`;
+    await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
+      metadata: { applicationId: item.id, source: 'deterministic', toolTrace: [{ tool: 'prepare_follow_up_message', input: { applicationId: item.id }, outputIds: [item.id], outputCount: 1, durationMs: Date.now() - started }] } as Prisma.InputJsonValue } });
     res.json({
-      subject: `Follow-up on ${item.job.title} at ${item.job.company}`,
-      body: `Hello ${item.job.company} hiring team,\n\nI am following up on my application for ${item.job.title}. Please let me know if there is anything further I can provide. Thank you for your time.\n\n${candidate.name}`,
+      subject, body,
     });
   }));
   router.get('/follow-ups/due', wrap(async (_req, res) => {

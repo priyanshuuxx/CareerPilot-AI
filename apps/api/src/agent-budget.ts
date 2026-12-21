@@ -1,4 +1,4 @@
-export type AgentName = 'eligibility' | 'application' | 'resume' | 'analytics' | 'interview' | 'discovery';
+export type AgentName = 'eligibility' | 'application' | 'resume' | 'analytics' | 'interview' | 'discovery' | 'recruiter' | 'follow_up';
 
 export type AgentBudget = { maxInputTokens: number; maxOutputTokens: number; maxCostUsd: number };
 
@@ -9,6 +9,8 @@ const defaults: Record<AgentName, AgentBudget> = {
   analytics: { maxInputTokens: 12000, maxOutputTokens: 2200, maxCostUsd: 0.25 },
   interview: { maxInputTokens: 12000, maxOutputTokens: 1600, maxCostUsd: 0.2 },
   discovery: { maxInputTokens: 0, maxOutputTokens: 0, maxCostUsd: 0 },
+  recruiter: { maxInputTokens: 0, maxOutputTokens: 0, maxCostUsd: 0 },
+  follow_up: { maxInputTokens: 0, maxOutputTokens: 0, maxCostUsd: 0 },
 };
 
 const numberEnv = (name: string, fallback: number) => {

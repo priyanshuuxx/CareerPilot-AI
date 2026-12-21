@@ -68,6 +68,8 @@ describe.skipIf(!url)('competition workflow persistence', () => {
       await agent.post(`/api/jobs/${job.id}/company`).send({ legalName: 'Tern Systems' }).expect(201);
       await agent.post(`/api/jobs/${job.id}/recruiters`).expect(200, { found: 1, created: 1 });
       await agent.post(`/api/jobs/${job.id}/recruiters`).expect(200, { found: 1, created: 0 });
+      const demoUser = await db.user.findFirstOrThrow({ where: { demo: true, email: { contains: 'demo' } }, select: { id: true } });
+      expect(await db.agentExecution.findFirst({ where: { userId: demoUser.id, action: 'discover_recruiters' }, select: { metadata: true } })).toMatchObject({ metadata: { toolTrace: [{ tool: 'extract_published_recruitment_contacts', outputCount: 1 }] } });
       const { body: contacts } = await agent.get('/api/recruiters').expect(200);
       await other.delete(`/api/recruiters/${contacts[0].id}`).expect(404);
       await other.get('/api/recruiters').expect(200, []);
@@ -79,6 +81,8 @@ describe.skipIf(!url)('competition workflow persistence', () => {
       await agent.post(`/api/applications/${appItem.id}/handoff`).expect(200);
       await agent.post(`/api/applications/${appItem.id}/transition`).send({ action: 'simulate' }).expect(200);
       await agent.patch(`/api/applications/${appItem.id}/tracking`).send({ status: 'interview_scheduled', notes: 'Candidate-reported fixture' }).expect(200);
+      await agent.get(`/api/applications/${appItem.id}/follow-up`).expect(200);
+      expect(await db.agentExecution.findFirst({ where: { userId: demoUser.id, action: 'prepare_follow_up' }, select: { metadata: true } })).toMatchObject({ metadata: { toolTrace: [{ tool: 'prepare_follow_up_message', outputCount: 1 }] } });
       const { body: timeline } = await agent.get(`/api/jobs/${job.id}/timeline`).expect(200);
       expect(timeline.decisions).toEqual(expect.arrayContaining([expect.objectContaining({ step: 'browser_handoff' })]));
       expect(timeline.applicationEvents).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'interview_scheduled', source: 'candidate' })]));
