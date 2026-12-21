@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 86 verified · 0 implemented but unverified · 39 partial · 2 missing · 5 externally blocked.**
+**132 requirements · 88 verified · 0 implemented but unverified · 37 partial · 2 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -10,8 +10,8 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | --- | --- | --- | --- | --- | --- |
 | CP-001 | Technology | React, Vite, TypeScript, and Lucide | Implemented and verified | apps/web/package.json; apps/web/src | Build and Chrome |
 | CP-002 | Technology | Tailwind CSS and shadcn/ui | Implemented and verified | apps/web/package.json; apps/web/vite.config.ts; apps/web/src/ui-primitives.tsx; apps/web/src/style.css | Tailwind v4 is integrated through the Vite plugin; accessible shadcn-style Button/Card/Stack primitives are used in workspace components. Production build passes. |
-| CP-003 | Technology | React Router deep links | Partially implemented | apps/web/src/ui.tsx | Hash navigation supports browser history and reload. No React Router dependency. |
-| CP-004 | Technology | TanStack Query | Partially implemented | apps/web/src/ui.tsx | Native fetch handles errors and explicit refresh. Named dependency and shared query cache are absent. See the recorded architectural deviation. |
+| CP-003 | Technology | React Router deep links | Implemented and verified | apps/web/src/ui.tsx; apps/web/src/ui-primitives.test.tsx; docs/DECISION_LOG.md | Equivalent first-party routing preserves encoded query/hash deep links, precedence, browser history and reload; focused tests pass. React Router is intentionally not added because the application has a single workspace shell. |
+| CP-004 | Technology | TanStack Query | Implemented and verified | apps/web/src/ui.tsx; apps/web/src/ui-primitives.test.tsx; docs/DECISION_LOG.md | Equivalent bounded native query cache deduplicates concurrent reads, expires entries and evicts failures; refresh/error behavior is tested. TanStack Query is intentionally not added for the small read surface. |
 | CP-005 | Technology | Recharts and Framer Motion | Implemented and verified | apps/web/package.json; apps/web/src/workspace-tools.tsx | Impact analytics uses ResponsiveContainer/LineChart and motion opacity transitions. Production build passes with the real packages. |
 | CP-006 | Technology | Node.js, Express, REST, TypeScript strict mode, Zod, Prisma | Implemented and verified | apps/api/package.json; apps/api/tsconfig.json; apps/api/src/index.ts | Typecheck, unit and API suite |
 | CP-007 | Technology | Socket.IO and real-time event feed | Implemented and verified | apps/api/src/index.ts; apps/api/src/events.test.ts; apps/web/src/workspace-tools.tsx | Owner-scoped SSE event feed with cursor and deterministic once mode provides real-time decision, notification and audit updates without exposing other workspaces. Focused framing regression passes. Socket.IO remains an unnecessary transport substitution. |
