@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | Name | Priyanshu Singh | User-provided in the submission directive |
 | Email | priyanshusinghz1pro@gmail.com | User-provided in the submission directive |
-| Codex Account Email | Not independently recoverable from repository records | Must be confirmed in the authenticated form/account |
-| Workshop Attendance Date | Not guessed; not independently recoverable from repository records | Must be confirmed from the participant’s registration/attendance record |
+| Codex Account Email | priyanshusinghz1pro@gmail.com | Evidence-supported by the OpenAI Google-account security alert and the Build with Codex challenge correspondence; direct Codex profile export was unavailable |
+| Workshop Attendance Date | December 20, 2026 (11:00 AM IST session) | Gmail confirmation/reminder correspondence from GeeksforGeeks identifies the workshop session; it is not an independent attendance-log export |
 | Project Title | CareerPilot AI | Repository and release metadata |
 | GitHub Repository | https://github.com/priyanshuuxx/CareerPilot-AI | Public repository verified via GitHub API/CLI |
 | Evidence Pack | `submission/CareerPilot-AI-Codex-Evidence-Pack.pdf` | 27,071 bytes; PDF 1.3; 2 pages; unencrypted |

@@ -6,6 +6,11 @@
 **Latest source checkpoint:** `a44c88b` (CI teardown hardening after v1.0.0)  
 **Evidence scope:** local, synthetic, zero-cost verification. No live provider call, email, calendar event, job submission, or paid service is claimed.
 
+## Participant evidence
+
+- Workshop session evidence: **December 20, 2026, 11:00 AM IST**, from the GeeksforGeeks “Build with Codex” confirmation/reminder correspondence in the authorized Gmail account. This establishes the scheduled/confirmed session, not an independently exported attendance log.
+- Codex account email evidence: **priyanshusinghz1pro@gmail.com**, supported by the OpenAI Google-account security alert and the challenge correspondence. A direct Codex profile export was not available in this environment, so this is explicitly evidence-supported rather than presented as a hidden credential lookup.
+
 ## Product objective
 
 CareerPilot gives early-career candidates an evidence-first workflow for discovering opportunities, checking eligibility and recruitment risk, tailoring application materials, obtaining human approval, tracking outcomes, and learning from the resulting career graph.
@@ -75,3 +80,7 @@ Live OpenAI Responses, Gmail OAuth, Google Calendar OAuth, public hosting/CI, re
 ## Development evidence
 
 The repository preserves incremental Git history, `AGENTS.md`, environment templates, migrations, lockfiles, test sources, release documentation, and the final local ZIP. The original v1.0.0 release was published before the latest CI teardown-only fixes; source history after that release is preserved rather than rewriting commit dates.
+
+## Models, conversations, and token accounting
+
+The repository records the model/configuration names available to the implementation (including the historical Codex model reference in `docs/CODEX_EVIDENCE_PACK.md`, the configurable `OPENAI_MODEL`, and local Ollama `nomic-embed-text:latest`). No authoritative provider token-usage ledger was present in the project artifacts, so this pack does **not** invent token counts. The request history and implementation checkpoints are preserved in the repository’s Git history and evidence documents; live provider conversations were not claimed because no live API credential was activated.
