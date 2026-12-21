@@ -5,6 +5,13 @@ import { hasPromptInjection } from './prompt-safety.js';
 export const aiTasks = z.enum(['eligibility', 'application', 'recommendations', 'resume']);
 export type AiTask = z.infer<typeof aiTasks>;
 type Evidence = { id: string; text: string };
+export const evidenceTool = z.object({ name: z.literal('retrieve_evidence'), arguments: z.object({ ids: z.array(z.string()).max(8) }) });
+
+export function retrieveEvidence(evidence: Evidence[], ids: string[]) {
+  const selected = ids.map(id => evidence.find(item => item.id === id)).filter((item): item is Evidence => Boolean(item));
+  if (selected.length !== ids.length) throw Error('Evidence tool requested an unknown ID');
+  return selected;
+}
 
 const prompts: Record<AiTask, string> = {
   eligibility: 'Summarize semantic overlaps, mandatory requirements needing human review, and missing evidence. Do not determine final eligibility or override deterministic checks.',
@@ -28,11 +35,7 @@ export function parseAi(payload: unknown, evidence: Evidence[]) {
   const raw = data.output.filter(item => item.type === 'message').flatMap(item => item.content ?? []).find(item => item.type === 'output_text')?.text;
   if (!raw) throw Error('Provider output unavailable');
   const items = output.parse(JSON.parse(raw)).items.map(item => ({
-    ...item, evidence: item.evidenceIds.map(id => {
-      const match = evidence.find(entry => entry.id === id);
-      if (!match) throw Error('Provider cited an unknown evidence ID');
-      return match;
-    }),
+    ...item, evidence: retrieveEvidence(evidence, item.evidenceIds),
   }));
   return { items, inputTokens: data.usage?.input_tokens, outputTokens: data.usage?.output_tokens };
 }
