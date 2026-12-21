@@ -3,8 +3,8 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE "JobEmbedding" (
-  "jobId" UUID PRIMARY KEY REFERENCES "Job"("id") ON DELETE CASCADE,
-  "userId" UUID NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+  "jobId" TEXT PRIMARY KEY REFERENCES "Job"("id") ON DELETE CASCADE,
+  "userId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
   "model" TEXT NOT NULL,
   "dimensions" INTEGER NOT NULL CHECK ("dimensions" > 0),
   "embedding" vector(384) NOT NULL,
