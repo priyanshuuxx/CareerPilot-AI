@@ -97,3 +97,33 @@ export function recruitmentChannelEvidence(listingUrl: string | undefined, recru
   return { listingDomain: listingDomain ?? null, recruiterDomain: recruiterDomain ?? null, listingMatch, recruiterMatch,
     status: listingMatch && recruiterMatch ? 'aligned' : listingMatch || recruiterMatch ? 'partially_aligned' : 'unverified' } as const;
 }
+
+export type RecruitmentContactEvidence = { email: string; sourceUrl: string; evidence: string };
+
+/** Extract only explicitly published recruitment addresses from an already
+ * authorized page payload. The caller is responsible for obtaining the page
+ * lawfully; this function never performs crawling or bypasses access controls. */
+export function extractPublishedRecruitmentContacts(html: string, sourceUrl: string): RecruitmentContactEvidence[] {
+  const url = new URL(sourceUrl);
+  if (url.protocol !== 'https:') throw new Error('Recruitment evidence must come from HTTPS');
+  const text = html.replace(/<\/(?:p|li|div|h[1-6]|br)>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  const found = new Map<string, RecruitmentContactEvidence>();
+  for (const match of text.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)) {
+    const email = match[0].toLowerCase();
+    if (!z.email().safeParse(email).success || found.has(email)) continue;
+    const start = text.lastIndexOf('\n', match.index ?? 0) + 1;
+    const end = text.indexOf('\n', match.index ?? 0);
+    const evidence = text.slice(start, end < 0 ? text.length : end).trim();
+    if (!/recruit|career|hiring|talent|apply|job/i.test(evidence)) continue;
+    found.set(email, { email, sourceUrl: url.href, evidence });
+  }
+  return [...found.values()].slice(0, 20);
+}
+
+export function recruitmentVerificationState(input: {
+  listingUrl?: string; recruiterEmail?: string; companyDomains: string[]; publishedContacts?: RecruitmentContactEvidence[];
+}) {
+  const channel = recruitmentChannelEvidence(input.listingUrl, input.recruiterEmail, input.companyDomains);
+  const published = input.publishedContacts?.some(contact => contact.email === input.recruiterEmail?.toLowerCase()) ?? false;
+  return { ...channel, publishedContact: published, verified: channel.status === 'aligned' && published } as const;
+}
