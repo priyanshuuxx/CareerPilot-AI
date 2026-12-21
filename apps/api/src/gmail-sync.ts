@@ -131,6 +131,12 @@ export async function startGmailSyncWorker(db: PrismaClient, redisUrl: string, n
   }
   const worker = new Worker(name, () => syncScheduledGmail(db), { connection });
   worker.on('error', reportError);
+  // BullMQ removes its own Redis listeners during close(). Keep an explicit
+  // terminal error observer on both clients so a late socket-close rejection
+  // cannot become an unhandled process rejection during shutdown.
+  void Promise.all([queue.client, worker.client]).then(clients => {
+    for (const client of clients) client.on('error', reportError);
+  }).catch(reportError);
   return { close: async (force = false) => {
     await worker.close(force);
     if (force) queue.disconnect();
