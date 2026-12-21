@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { makeApp } from './index.js';
+import { backfillNormalizedProfileEntities } from './normalized-profile-backfill.js';
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient(url ? { datasourceUrl: url } : undefined);
@@ -20,5 +21,28 @@ describe.skipIf(!url)('normalized profile entities', () => {
       expect(skills.map(skill => skill.normalizedName)).toEqual(['react', 'typescript']);
       expect(await db.skill.count({ where: { userId: { not: user.id } } })).toBeGreaterThanOrEqual(0);
     } finally { await agent.delete('/api/account').catch(() => undefined); }
+  });
+
+  it('backfills legacy profile JSON idempotently into normalized entities', async () => {
+    const email = `${crypto.randomUUID()}@example.test`;
+    const user = await db.user.create({ data: {
+      email, passwordHash: 'synthetic', profile: { create: { data: {
+        name: 'Legacy Candidate', email, degree: 'B.Tech', specialization: 'Computer Science', graduationYear: 2025,
+        cgpa: 8.7, skills: ['React', 'TypeScript'], experience: 'Acme Labs @ Software Intern', projects: 'Career graph prototype',
+        jobSources: [{ provider: 'greenhouse', board: 'acme', feedUrl: 'https://example.test/jobs' }],
+      } } },
+    }, select: { id: true } });
+    try {
+      const first = await backfillNormalizedProfileEntities(db);
+      expect(first).toMatchObject({ education: 1, skills: 2, experiences: 1, projects: 1, companies: 1, jobSources: 1 });
+      const second = await backfillNormalizedProfileEntities(db);
+      expect(second).toMatchObject({ education: 0, skills: 0, experiences: 0, projects: 0, companies: 0, jobSources: 0 });
+      expect(await db.education.count({ where: { userId: user.id } })).toBe(1);
+      expect(await db.skill.count({ where: { userId: user.id } })).toBe(2);
+      expect(await db.experience.count({ where: { userId: user.id } })).toBe(1);
+      expect(await db.project.count({ where: { userId: user.id } })).toBe(1);
+      expect(await db.company.count({ where: { userId: user.id } })).toBe(1);
+      expect(await db.jobSource.count({ where: { userId: user.id } })).toBe(1);
+    } finally { await db.user.delete({ where: { id: user.id } }); }
   });
 });

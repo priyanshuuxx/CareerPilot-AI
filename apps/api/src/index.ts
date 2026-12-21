@@ -21,6 +21,7 @@ import { boardInput, normalizeManualBoardListing } from './sources.js';
 import { purgeExpiredAuditLogs } from './retention.js';
 import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
 import { formatSseEvent, type CareerEvent } from './event-feed.js';
+import { backfillNormalizedProfileEntities } from './normalized-profile-backfill.js';
 import { createRateLimiter } from './rate-limit.js';
 import { calendarConfigured } from './calendar-provider.js';
 import { importBoard, startDiscovery } from './discovery.js';
@@ -587,6 +588,15 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     const limit = z.coerce.number().int().min(1).max(100).default(50).parse(req.query.limit);
     return res.json(await db.agentExecution.findMany({ where: { userId: owner(res).id }, orderBy: { startedAt: 'desc' }, take: limit }));
   }));
+  app.get('/api/automation/executions/:id/replay', wrap(async (req, res) => {
+    const execution = await db.agentExecution.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
+    const metadata = execution.metadata && typeof execution.metadata === 'object' && !Array.isArray(execution.metadata)
+      ? execution.metadata as Record<string, unknown> : {};
+    return res.json({ execution: {
+      id: execution.id, agent: execution.agent, action: execution.action, status: execution.status,
+      startedAt: execution.startedAt, finishedAt: execution.finishedAt, durationMs: execution.durationMs,
+    }, runtime: metadata.runtime ?? null, toolTrace: Array.isArray(metadata.toolTrace) ? metadata.toolTrace : [] });
+  }));
   app.get('/api/automation/:id/preview', wrap(async (req, res) => {
     const schedule = await db.discoverySchedule.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } });
     res.json({ scheduleId: schedule.id, source: schedule.provider, board: schedule.board, nextRun: nextDiscovery(schedule),
@@ -816,6 +826,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const discovery = config.REDIS_URL
     ? await startDiscovery(db, config.REDIS_URL).catch(() => { console.warn(JSON.stringify({ event: 'discovery_disabled' })); })
     : undefined;
+  await backfillNormalizedProfileEntities(db);
   const server = createServer(makeApp(db, discovery || undefined));
   server.listen(port, config.HOST, () => console.info(JSON.stringify({ event: 'api_listening', port })));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close(() => { void (async () => { await discovery?.close(); await db.$disconnect(); })(); }));
