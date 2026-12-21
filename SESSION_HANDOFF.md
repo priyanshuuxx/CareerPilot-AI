@@ -9,3 +9,13 @@ Code checkpoint `cc9bc00` includes the production health check and CI readiness 
 Run `docker compose up -d --wait postgres redis && npm run dev` to reopen the local demonstration. See the [submission package](docs/COMPETITION_SUBMISSION.md) for the walkthrough and review materials. Public staging, live providers and official submission decisions remain pending.
 
 The next safe local command is `TEST_DATABASE_URL=postgresql://careerpilot:careerpilot_dev@127.0.0.1:55433/careerpilot_release TEST_REDIS_URL=redis://127.0.0.1:56380 npm test`. The full release evidence is already recorded in [Test Results](TEST_RESULTS.md). Do not rerun the Docker build unless the image or Dockerfile changes.
+
+## Release continuation
+
+The integration checkpoint is `2987d6f`. The follow-up checkpoint is `f767328`. The working audit is 99 verified, 27 partial, one missing and five externally blocked.
+
+- Start with [Completion tracker](docs/COMPLETION_TRACKER.md) and [Execution queue](docs/EXECUTION_QUEUE.md).
+- Run `npm run lint`, `npm run typecheck`, `npm run build`, then `PLAYWRIGHT_CHROME_CHANNEL=chrome npm run test:e2e`. Set `PLAYWRIGHT_PORT` if the default port is in use. Run service tests with `TEST_DATABASE_URL` and `TEST_REDIS_URL` targeting the development services.
+- The semantic benchmark uses `LOCAL_EMBEDDING_MODEL_PATH` and a disposable pgvector test database. The pinned model files were downloaded to `/private/tmp/careerpilot-minilm` during the session. Verify installation of an inference runtime before recording results. See [Deployment](docs/DEPLOYMENT.md).
+- Organizer emails and the Starter Kit were recovered. The Starter Kit documents workshop setup. The authenticated project form returned HTTP 401 and the participant will provide it separately. See [Official requirements](docs/OFFICIAL_COMPETITION_REQUIREMENTS.md) and [Submission package](submission/README.md).
+- BrowserAct polling found no active registration session on the last attempt. Native Computer Use was denied. No OpenAI or Google credential was found in the local ignored environment. No public remote or deployment target has been configured.
