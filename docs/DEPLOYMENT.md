@@ -31,6 +31,10 @@ docker run --rm --env-file /path/to/deployment.env -p 127.0.0.1:4000:4000 career
 
 Both database and Redis URLs must be reachable from the container. Put a TLS reverse proxy in front of the API and use the exact public URL for `WEB_ORIGIN`. Check `/api/health` for database readiness. Back up PostgreSQL before applying migrations. Use `pg_dump --format=custom --file=careerpilot.dump` with a protected connection configuration, then verify restore with `pg_restore --exit-on-error --dbname=careerpilot_restore careerpilot.dump` against a separate empty database. Manage backup access and retention as you would production candidate data.
 
+### Rollback and recovery
+
+Keep the previous image tag and migration backup until the new instance has passed `/api/health`, the container health check, and the authenticated smoke test. A code-only rollback can restart the previous image against the same database when no newer migration has run. After a migration, restore the protected dump into a separate database, validate it with the previous image, and switch the database connection as one deployment change. Do not delete the current database while diagnosing a failed release. Redis discovery jobs are idempotent by schedule and listing identity, so a worker restart can resume the queue after health is restored. Record the image digest, migration list, smoke output and restore result in the release log.
+
 ## Gmail setup
 
 Create a Google OAuth **Web application** client, enable the Gmail API, and configure consent, test users, and the exact redirect URI. The implementation uses `gmail.send` for approved sending and `gmail.metadata` for Sent and reply checks. Google may require app verification and a security assessment before public use with restricted scopes. [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Google web server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
