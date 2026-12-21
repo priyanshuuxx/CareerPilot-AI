@@ -1,6 +1,6 @@
 # CareerPilot release tracker
 
-The [master audit](MASTER_REQUIREMENTS_AUDIT.md) tracks all 132 product requirements and the [execution queue](EXECUTION_QUEUE.md) identifies open work. [Test results](../TEST_RESULTS.md) distinguish local, fixture and live verification.
+The [master audit](MASTER_REQUIREMENTS_AUDIT.md) tracks all 132 expanded rows and the [execution queue](EXECUTION_QUEUE.md) identifies open work. The [original scope reconciliation](ORIGINAL_SCOPE_RECONCILIATION.md) separates the compact product specification from competition administration. [Test results](../TEST_RESULTS.md) distinguish local, fixture and live verification.
 
 | Workstream | Implementation and evidence | Remaining acceptance |
 | --- | --- | --- |
