@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 66 verified · 0 implemented but unverified · 53 partial · 8 missing · 5 externally blocked.**
+**132 requirements · 67 verified · 0 implemented but unverified · 52 partial · 8 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -90,7 +90,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-080 | Module 10 | Mock interview and feedback | Partially implemented | docs/KNOWN_LIMITATIONS.md | Local practice answer checklist and feedback exercised in Chrome. Multi-question sessions and scored interview evaluation are open. |
 | CP-081 | Module 11 | Recurring discovery and preparation with candidate timezone | Implemented and verified | apps/api/src/scheduling.ts; apps/api/src/discovery.ts | Timezone calculations, Redis retry and persisted draft preparation tested. |
 | CP-082 | Module 11 | Retries, exponential backoff, idempotency, concurrency, cancellation and recovery | Partially implemented | apps/api/src/discovery.ts | Retries and stop guards, no abort of in-flight outbound reads |
-| CP-083 | Module 11 | Start, pause, stop, dry run, schedules, limits, history and failure reasons | Partially implemented | apps/api/src/index.ts; apps/web/src/ui.tsx | Chrome exercised create, pause, resume, stop, start, dry run and deletion. Run-now and retry UI branches remain incompletely exercised. |
+| CP-083 | Module 11 | Start, pause, stop, dry run, schedules, limits, history and failure reasons | Implemented and verified | apps/api/src/index.ts; apps/web/src/ui.tsx; tests/e2e/workspace.spec.ts | Chrome exercises create, pause, resume, stop, start, dry run, run-now queue feedback, failed-run retry feedback, history refresh and deletion. |
 | CP-084 | Module 12 | Jobs, eligibility checks, submissions, replies, interviews, rejections and offers | Partially implemented | apps/api/src/workspace-features.ts; apps/web/src/workspace-tools.tsx | Measured job and stage counts, eligibility check count differs from unique eligible vacancies |
 | CP-085 | Module 12 | Conversion rates, platform performance and skill demand | Implemented and verified | apps/api/src/impact.ts; apps/api/src/workspace-features.ts | Counts, denominators and demand unit tests |
 | CP-086 | Module 12 | Activity over time and estimated manual time saved | Implemented and verified | apps/api/src/workspace-features.ts; apps/web/src/workspace-tools.tsx | Interactive measured timeline and explicitly stated estimate |
