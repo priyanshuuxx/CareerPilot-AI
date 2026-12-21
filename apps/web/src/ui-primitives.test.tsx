@@ -44,6 +44,27 @@ describe('accessible workspace primitives', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Activity replay refreshed.');
   });
 
+  it('renders owner-scoped live activity events and closes the stream on unmount', async () => {
+    class FixtureEventSource {
+      static latest?: FixtureEventSource;
+      onmessage?: (event: MessageEvent<string>) => void;
+      onerror?: () => void;
+      closed = false;
+      constructor() { FixtureEventSource.latest = this; }
+      close() { this.closed = true; }
+    }
+    const previous = globalThis.EventSource;
+    Object.defineProperty(globalThis, 'EventSource', { configurable: true, value: FixtureEventSource });
+    const api = async <T,>(path: string): Promise<T> => (path === '/activity' ? [] : []) as T;
+    const view = render(<Activity api={api as Api} perform={async action => action()} busy={false} />);
+    await waitFor(() => expect(FixtureEventSource.latest).toBeDefined());
+    FixtureEventSource.latest?.onmessage?.({ data: JSON.stringify({ type: 'decision', createdAt: new Date().toISOString(), data: { owner: 'fixture' } }) } as MessageEvent<string>);
+    expect(await screen.findByText('Decision', { exact: true })).toBeVisible();
+    view.unmount();
+    expect(FixtureEventSource.latest?.closed).toBe(true);
+    Object.defineProperty(globalThis, 'EventSource', { configurable: true, value: previous });
+  });
+
   it('exposes notification loading, empty and mark-read states', async () => {
     const calls: string[] = [];
     const api = async <T,>(path: string): Promise<T> => {

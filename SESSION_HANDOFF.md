@@ -12,7 +12,7 @@ The next safe local command is `TEST_DATABASE_URL=postgresql://careerpilot:caree
 
 ## Release continuation
 
-The integration checkpoint is `2987d6f`. The follow-up checkpoint is `f767328`. The working audit is 99 verified, 27 partial, one missing and five externally blocked.
+The integration checkpoint is `2987d6f`. The follow-up checkpoint is `f767328`. The latest release evidence checkpoint is `673e540`; the working audit is 100 verified, 27 partial, zero missing and five externally blocked.
 
 - Start with [Completion tracker](docs/COMPLETION_TRACKER.md) and [Execution queue](docs/EXECUTION_QUEUE.md).
 - Run `npm run lint`, `npm run typecheck`, `npm run build`, then `PLAYWRIGHT_CHROME_CHANNEL=chrome npm run test:e2e`. Set `PLAYWRIGHT_PORT` if the default port is in use. Run service tests with `TEST_DATABASE_URL` and `TEST_REDIS_URL` targeting the development services.
