@@ -16,23 +16,27 @@ const emptyJob = { title: '', company: '', location: 'Remote', description: '', 
 const pages = [['Overview', LayoutDashboard], ['Discover jobs', Search], ['Saved jobs', Bookmark], ['Applications', Send], ['Intelligence', Network], ['Analytics', ChartNoAxesCombined], ['Resumes', FileText], ['Automation', Clock3], ['Email workspace', Mail], ['Integrations', Settings], ['Company checks', ShieldCheck], ['Recruiters', Users], ['Activity replay', ScrollText], ['Career twin', UserRound], ['Profile', Settings]] as const;
 type Page = typeof pages[number][0];
 const pageHash = (name: Page) => name.toLowerCase().replace(/ /g, '-');
-const pageFromLocation = (): Page => {
-  const hashPage = pages.find(([name]) => `#${pageHash(name)}` === location.hash)?.[0];
-  const queryPage = new URLSearchParams(location.search).get('page');
-  return hashPage ?? pages.find(([name]) => name === queryPage)?.[0] ?? 'Overview';
-};
+export function pageFromUrl(input: string | URL): Page {
+  const url = typeof input === 'string' ? new URL(input, 'http://localhost') : input;
+  const hash = decodeURIComponent(url.hash.replace(/^#/, '')).trim().toLowerCase();
+  const query = (url.searchParams.get('page') ?? '').trim().toLowerCase();
+  const match = (value: string) => pages.find(([name]) => name.toLowerCase() === value || pageHash(name) === value)?.[0];
+  return match(hash) ?? match(query) ?? 'Overview';
+}
+const pageFromLocation = (): Page => pageFromUrl(location.href);
 
 // Small, deterministic GET cache for read-heavy workspace queries. Mutations and refreshes
 // invalidate it, providing query-style stale-data protection without another runtime dependency.
-const readCache = new Map<string, Promise<unknown>>();
+const readCache = new Map<string, { promise: Promise<unknown>; expiresAt: number }>();
+const READ_CACHE_TTL_MS = 30_000;
 async function cachedApi<T>(path: string): Promise<T> {
   const existing = readCache.get(path);
-  if (existing) return existing as Promise<T>;
+  if (existing && existing.expiresAt > Date.now()) return existing.promise as Promise<T>;
   const pending = api<T>(path).catch(error => {
     readCache.delete(path);
     throw error;
   });
-  readCache.set(path, pending);
+  readCache.set(path, { promise: pending, expiresAt: Date.now() + READ_CACHE_TTL_MS });
   return pending;
 }
 function clearReadCache() { readCache.clear(); }

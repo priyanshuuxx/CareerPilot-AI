@@ -4,10 +4,17 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Button, Card } from './ui-primitives';
-import { Activity } from './workspace-tools';
+import { Activity, type Api } from './workspace-tools';
+import { pageFromUrl } from './ui';
 import { waitFor } from '@testing-library/react';
 
 describe('accessible workspace primitives', () => {
+  it('resolves encoded query and hash deep links case-insensitively', () => {
+    expect(pageFromUrl('http://localhost/?page=Saved%20jobs')).toBe('Saved jobs');
+    expect(pageFromUrl('http://localhost/#activity-replay')).toBe('Activity replay');
+    expect(pageFromUrl('http://localhost/?page=unknown#EMAIL-WORKSPACE')).toBe('Email workspace');
+    expect(pageFromUrl('http://localhost/?page=unknown')).toBe('Overview');
+  });
   it('renders a named button and handles keyboard activation', async () => {
     const user = userEvent.setup();
     let count = 0;
@@ -24,11 +31,11 @@ describe('accessible workspace primitives', () => {
   });
 
   it('exposes replay loading, filtering, and refresh feedback', async () => {
-    const api = async () => [
+    const api = async <T,>(): Promise<T> => [
       { id: '1', step: 'eligibility', outcome: 'eligible', createdAt: new Date().toISOString(), detail: { source: 'fixture' } },
       { id: '2', step: 'company_check', outcome: 'matched', createdAt: new Date().toISOString(), detail: { source: 'fixture' } },
-    ];
-    render(<Activity api={api} perform={async action => action()} busy={false} />);
+    ] as T;
+    render(<Activity api={api as Api} perform={async action => action()} busy={false} />);
     expect(screen.getByRole('status', { name: 'Loading activity replay' })).toBeVisible();
     await waitFor(() => expect(screen.getByText(/Eligibility · Eligible/)).toBeVisible());
     await userEvent.setup().selectOptions(screen.getByLabelText('Activity type'), 'company_check');
