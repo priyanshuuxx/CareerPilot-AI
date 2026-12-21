@@ -26,7 +26,7 @@ import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
 import { formatSseEvent, type CareerEvent } from './event-feed.js';
 import { backfillNormalizedProfileEntities } from './normalized-profile-backfill.js';
 import { createRateLimiter } from './rate-limit.js';
-import { normalizeToolTrace } from './agent-runtime.js';
+import { claimAgentExecution, normalizeToolTrace } from './agent-runtime.js';
 import { calendarConfigured } from './calendar-provider.js';
 import { calendarRoutes } from './calendar-routes.js';
 import { importBoard, startDiscovery } from './discovery.js';
@@ -809,14 +809,17 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       jobId: z.string().uuid(),
       formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}).refine(value => Object.keys(value).length <= 30, 'At most 30 application answers are allowed'),
     }).parse(req.body);
-    const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(owner(res).id)]);
+    const account = owner(res);
+    const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(account.id)]);
     const { subject, body, report } = prepareDraft(candidate, job);
     if (report.risk.blocked || report.classification === 'ineligible') {
       await db.decisionEvent.create({ data: { jobId, step: 'application_guardian', outcome: 'blocked',
         detail: { classification: report.classification, risk: report.risk } } });
       return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
     }
-    const policy = await db.automationPolicy.findUnique({ where: { userId: owner(res).id } });
+    const execution = await claimAgentExecution(db, account.id, 'application', 'prepare_application', { jobId, source: account.demo ? 'synthetic' : 'deterministic' });
+    if (!execution) return res.status(409).json({ error: 'The application agent is already running for your workspace' });
+    const policy = await db.automationPolicy.findUnique({ where: { userId: account.id } });
     const autoApproved = policyCanAutoApprove(policy) && Object.keys(formAnswers).length === 0;
     const initialStatus = autoApproved ? 'approved' : 'awaiting_approval';
     const item = await db.$transaction(async tx => {
@@ -825,6 +828,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
         detail: { score: report.score, channel: job.url ? 'browser_handoff_or_email' : 'email' } } });
       return created;
     });
+    await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - execution.startedAt.getTime(),
+      metadata: { jobId, source: account.demo ? 'synthetic' : 'deterministic', toolTrace: [{ tool: 'prepare_application_draft', input: { formAnswerCount: Object.keys(formAnswers).length }, outputIds: [item.id, jobId], outputCount: 2, durationMs: Date.now() - execution.startedAt.getTime() }] } as Prisma.InputJsonValue } });
     return res.status(201).json(item);
   }));
   app.patch('/api/applications/:id/draft', wrap(async (req, res) => {

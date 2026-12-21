@@ -159,6 +159,8 @@ it.skipIf(!databaseUrl)('creates one reviewable draft when simultaneous requests
     const { body: applications } = await owner.get('/api/applications').expect(200);
     expect(applications).toHaveLength(1);
     expect(applications[0]).toMatchObject({ jobId: job.id, status: 'awaiting_approval', events: [{ status: 'awaiting_approval' }] });
+    const execution = await db.agentExecution.findFirstOrThrow({ where: { userId: (await db.user.findUniqueOrThrow({ where: { email: emails[0] } })).id, action: 'prepare_application' } });
+    expect(execution.metadata).toMatchObject({ toolTrace: [{ tool: 'prepare_application_draft', outputCount: 2 }] });
     await other.get('/api/applications').expect(200, []);
     await other.post('/api/applications').send({ jobId: job.id }).expect(404);
   } finally {
