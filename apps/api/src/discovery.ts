@@ -23,7 +23,8 @@ export async function importBoard(
     if (title.trim().length < 2 || description.trim().length < 30 || !/^https?:\/\//i.test(url) || URL.canParse(url) === false) return [];
     return [{ title: title.trim().slice(0, 160), location: location.trim().slice(0, 160),
       description: description.trim().slice(0, 30000), url: url.length <= 2000 ? url : undefined,
-      company: input.company, userId, source: input.provider, sourcePostedAt, sourceUpdatedAt, listingKey: listingIdentity(url), fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
+      company: input.company, userId, source: input.provider, sourceBoard: input.board, lastSeenAt: new Date(), withdrawnAt: null,
+      sourcePostedAt, sourceUpdatedAt, listingKey: listingIdentity(url), fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
   });
   const canonicalKeys = records.map(record => record.listingKey).filter((key): key is string => Boolean(key));
   const existing = canonicalKeys.length ? await db.job.findMany({
@@ -52,7 +53,11 @@ export async function importBoard(
     if (record.sourceUpdatedAt) await db.job.updateMany({ where: { ...where,
       OR: [{ sourceUpdatedAt: null }, { sourceUpdatedAt: { lt: record.sourceUpdatedAt } }] },
       data: { sourceUpdatedAt: record.sourceUpdatedAt } });
+    await db.job.updateMany({ where, data: { lastSeenAt: new Date(), withdrawnAt: null } });
   }
+  const present = new Set(records.map(record => record.listingKey).filter((key): key is string => Boolean(key)));
+  if (present.size) await db.job.updateMany({ where: { userId, source: input.provider, sourceBoard: input.board,
+    listingKey: { not: { in: [...present] } }, withdrawnAt: null }, data: { withdrawnAt: new Date() } });
   return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };
 }
 

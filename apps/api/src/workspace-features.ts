@@ -229,7 +229,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
         durationMs: Date.now() - started, model: account.demo ? null : process.env.OPENAI_MODEL,
         inputTokens: result.inputTokens, outputTokens: result.outputTokens,
         detail: { source, estimatedCostUsd: account.demo ? null : estimateCost(result.inputTokens, result.outputTokens),
-          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: result.toolTrace ?? [] },
+          items: result.items.map(item => ({ title: item.title, text: item.text.slice(0, 600), evidence: item.evidence })), toolTrace: 'toolTrace' in result ? result.toolTrace : [] },
       } });
       await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
         metadata: { jobId: job.id, resumeId: resumeId ?? null, source, inputTokens: result.inputTokens ?? null, outputTokens: result.outputTokens ?? null } } });

@@ -58,8 +58,11 @@ model Job {
   description String
   url         String?
   source      String
+  sourceBoard String?
   sourcePostedAt DateTime?
   sourceUpdatedAt DateTime?
+  lastSeenAt DateTime?
+  withdrawnAt DateTime?
   saved       Boolean       @default(false)
   createdAt   DateTime      @default(now())
   application Application?
