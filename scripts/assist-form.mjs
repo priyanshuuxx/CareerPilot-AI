@@ -15,7 +15,8 @@ export function destination(plan, allowedOrigin) {
 
 export async function assist(page, plan, allowedOrigin) {
   const url = destination(plan, allowedOrigin);
-  if (!plan.fields || !Object.values(plan.fields).every(value => typeof value === 'string' && value.length <= 12000)) {
+  if (!plan.fields || !Object.keys(plan.fields).every(key => key in labels)
+    || !Object.values(plan.fields).every(value => typeof value === 'string' && value.length <= 12000)) {
     throw new Error('Invalid assisted application plan.');
   }
   await page.route('**/*', async route => {
@@ -36,8 +37,11 @@ export async function assist(page, plan, allowedOrigin) {
   await page.routeWebSocket('**/*', socket => socket.close());
   await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
   if (new URL(page.url()).origin !== url.origin) throw new Error('Unexpected destination change.');
-  const challenge = page.locator('iframe[title*="captcha" i], [data-sitekey], input[type=password]');
-  if (await challenge.count()) return { filled: [], reason: 'Authentication or a verification challenge requires manual handoff.' };
+  const challenge = page.locator('iframe[title*="captcha" i], [data-sitekey], input[type=password], input[type=file], input[type=checkbox], input[type=radio], [name*="captcha" i], [name*="legal" i], [name*="consent" i], [name*="terms" i]');
+  const sensitiveLabel = page.getByLabel(/captcha|social security|tax|passport|legal declaration|terms|consent|authorization/i);
+  if (await challenge.count() || await sensitiveLabel.count()) {
+    return { filled: [], reason: 'Authentication, sensitive fields, or a verification challenge requires manual handoff.' };
+  }
 
   const visibleFields = page.locator('input:visible, textarea:visible, select:visible');
   if (await visibleFields.count() > 70) return { filled: [], reason: 'This form requires manual review.' };

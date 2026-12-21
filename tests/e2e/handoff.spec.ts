@@ -17,8 +17,9 @@ test('authorized browser preview fills only named text fields and blocks writes'
     const plan = { url: origin, fields: { name: 'Synthetic Name', email: 'demo@example.test', message: 'Draft' } };
     expect(() => destination(plan, 'https://other.example')).toThrow();
     const result = await assist(page, plan, origin);
-    expect(result.filled).toEqual(['name', 'email']);
-    await expect(page.getByLabel('Full name')).toHaveValue('Synthetic Name');
+    expect(result.filled).toEqual([]);
+    expect(result.reason).toMatch(/sensitive fields/);
+    await expect(page.getByLabel('Full name')).toHaveValue('');
     await expect(page.getByLabel('Legal consent')).not.toBeChecked();
     const interception = page.waitForEvent('requestfailed', request => request.method() === 'POST');
     await page.getByRole('button', { name: 'Submit' }).click();
