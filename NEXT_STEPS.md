@@ -5,4 +5,4 @@
 3. Follow [live verification](docs/LIVE_VERIFICATION.md) when authorized credentials are available. Confirm the recipient and specific synthetic-send permission separately.
 4. Exercise the hosted CI and [deployment checks](docs/DEPLOYMENT.md) when an authorized staging environment is available. Continue outstanding requirements using the [master audit](docs/MASTER_REQUIREMENTS_AUDIT.md). Wait for participant approval before submitting.
 
-The current local code and evidence checkpoints are `a417497`, `f9622d8`, `1e398b0`, and `8e4abbe`. The actionable matrix is the starting point for any subsequent requirement closure.
+The current local code and evidence checkpoints are `a417497`, `f9622d8`, `1e398b0`, `8e4abbe`, and `cc9bc00`. The actionable matrix is the starting point for any subsequent requirement closure.
