@@ -19,6 +19,16 @@ export function simulationStatus(status: string) {
   return status === 'simulated' || status === 'simulated_reply';
 }
 
+export const careerStages = ['awaiting_approval', 'approved', 'sending', 'delivery_uncertain', 'applied', 'recruiter_replied',
+  'assessment', 'shortlisted', 'interview_scheduled', 'offer_received', 'rejected', 'withdrawn', 'blocked'] as const;
+
+/** Count current application stages from the authoritative application status, including empty stages. */
+export function stageCounts(applications: { status: string }[]) {
+  const counts = Object.fromEntries(careerStages.map(stage => [stage, 0])) as Record<typeof careerStages[number], number>;
+  for (const application of applications) if (application.status in counts) counts[application.status as typeof careerStages[number]]++;
+  return counts;
+}
+
 export function learningRoadmap(signals: ReturnType<typeof marketSignals>) {
   return signals.filter(signal => !signal.confirmed).slice(0, 5).map((signal, index) => ({
     skill: signal.term,

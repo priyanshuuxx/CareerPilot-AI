@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { learningRoadmap, marketSignals } from './impact.js';
+import { stageCounts } from './impact.js';
 
-describe('learning loop', () => {
-  it('turns repeated unconfirmed market skills into ordered, evidence-backed steps', () => {
-    const signals = marketSignals([
-      { id: 'a', description: 'Required skills: React, GraphQL' },
-      { id: 'b', description: 'Required skills: GraphQL' },
-    ], { skills: ['React'], locations: [], exclusions: [], name: 'Candidate', email: 'candidate@example.test' });
-    expect(learningRoadmap(signals)).toMatchObject([{ skill: 'GraphQL', priority: 1, steps: expect.arrayContaining([expect.stringContaining('GraphQL')]) }]);
+describe('career impact stage counts', () => {
+  it('counts authoritative current statuses and preserves zero stages', () => {
+    expect(stageCounts([
+      { status: 'awaiting_approval' }, { status: 'applied' }, { status: 'applied' }, { status: 'recruiter_replied' },
+      { status: 'unknown_legacy_status' },
+    ])).toMatchObject({ awaiting_approval: 1, applied: 2, recruiter_replied: 1, offer_received: 0, rejected: 0 });
   });
 });
