@@ -41,6 +41,16 @@ export function explicitSkillTerms(description: string, includePreferred = false
   }))];
 }
 
+export function normalizedRequirements(description: string) {
+  const clauses = description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+  const requiredSkills = explicitSkillTerms(description);
+  const experienceYears = clauses.flatMap(line => [...line.matchAll(/\b(\d+(?:\.\d+)?)\s*\+?\s+years? (?:of )?(?:professional |work )?experience/gi)].map(match => Number(match[1])));
+  const graduationYears = [...new Set(clauses.flatMap(line => [...line.matchAll(/\b20\d\d\b/g)].map(match => Number(match[0]))))];
+  const degrees = [...new Set(clauses.flatMap(line => line.match(/\b(?:btech|b\.\s*tech|b\.e\.?|be|bsc|mtech|m\.\s*tech|msc|bachelor(?:'s)?|master(?:'s)?)\b/gi) ?? []))];
+  const compensation = clauses.map(line => parseCompensation(line)).find(Boolean);
+  return { requiredSkills, experienceYears, graduationYears, degrees, compensation: annualizedCompensation(compensation) ?? null };
+}
+
 function normalizedDegree(value: string) {
   return value.toLowerCase().replace(/[.\-]/g, '').replace(/\s+/g, ' ').trim()
     .replace(/bachelor(?:'s)?\s+of\s+technology/g, 'btech')
@@ -85,6 +95,7 @@ function listingCompensation(clauses: string[]) {
 
 export function assess(profile: Candidate, job: Vacancy) {
   const clauses = job.description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+  const normalized = normalizedRequirements(job.description);
   const tech = clauses.filter(line => /\b(?:required skills|must know|experience with|proficien\w* in)\b/i.test(line));
   const skills = profile.skills.flatMap(skill => tech
     .filter(line => skillPattern(skill).test(line))
@@ -177,6 +188,7 @@ export function assess(profile: Candidate, job: Vacancy) {
     breakdown,
     compensation: { status: payDecision, listing: postedPay ?? null, preference: minimum ?? null },
     missingSkills,
+    normalizedRequirements: normalized,
     explanations: [...checks.map(check => check.explanation),
       ...skills.map(item => `${item.skill} appears in a qualifications clause.`),
       location ? 'Location matches a stated preference.' : 'Location preference match is unconfirmed.',
