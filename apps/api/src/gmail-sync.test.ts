@@ -12,6 +12,10 @@ it.skipIf(!redis)('shares one scheduler and one global job slot between worker p
   const db = new PrismaClient();
   const name = `fixture-gmail-${crypto.randomUUID()}`;
   const inspection = new Queue(name, { connection: { url: redis } });
+  // BullMQ may emit a final ioredis close error while the disposable queue is
+  // being torn down. It is not a workflow failure, but must be observed so
+  // Vitest does not classify clean teardown as an unhandled rejection.
+  inspection.on('error', () => undefined);
   const processes: Awaited<ReturnType<typeof startGmailSyncWorker>>[] = [];
   try {
     processes.push(await startGmailSyncWorker(db, redis!, name));
