@@ -16,4 +16,9 @@ describe('compensation normalization', () => {
     expect(annualizedCompensation(parseCompensation('EUR 50,000-40,000/year'))).toBeUndefined();
     expect(annualizedCompensation(parseCompensation('GBP 20,000/year'))?.currency).toBe('GBP');
   });
+
+  it('normalizes common Indian lakh-per-annum and rupee notation without inventing FX', () => {
+    expect(annualizedCompensation(parseCompensation('6-8 LPA'))).toEqual({ currency: 'INR', low: 600000, high: 800000, period: 'year' });
+    expect(annualizedCompensation(parseCompensation('₹45,000 per month'))).toEqual({ currency: 'INR', low: 540000, high: 540000, period: 'year' });
+  });
 });
