@@ -15,6 +15,10 @@ it('identifies absent source listings as withdrawn without touching existing wit
   expect(withdrawnListingKeys([{ listingKey: 'greenhouse:board:2', withdrawnAt: null }], new Set())).toEqual(['greenhouse:board:2']);
 });
 
+it('treats an authorized empty provider response as a withdrawal signal', () => {
+  expect(withdrawnListingKeys([{ listingKey: 'greenhouse:board:1', withdrawnAt: null }], new Set())).toEqual(['greenhouse:board:1']);
+});
+
 it.skipIf(!databaseUrl || !redisUrl)('retries failed ingestion and persists scheduled imports exactly once', async () => {
   const db = new PrismaClient({ datasourceUrl: databaseUrl! });
   const name = `careerpilot-discovery-test-${crypto.randomUUID()}`;

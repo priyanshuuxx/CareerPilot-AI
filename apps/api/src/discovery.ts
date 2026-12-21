@@ -60,8 +60,8 @@ export async function importBoard(
     await db.job.updateMany({ where, data: { lastSeenAt: new Date(), withdrawnAt: null } });
   }
   const present = new Set(records.map(record => record.listingKey).filter((key): key is string => Boolean(key)));
-  if (present.size) await db.job.updateMany({ where: { userId, source: input.provider, sourceBoard: input.board,
-    listingKey: { not: { in: [...present] } }, withdrawnAt: null }, data: { withdrawnAt: new Date() } });
+  await db.job.updateMany({ where: { userId, source: input.provider, sourceBoard: input.board,
+    ...(present.size ? { listingKey: { not: { in: [...present] } } } : {}), withdrawnAt: null }, data: { withdrawnAt: new Date() } });
   return { imported: jobs.length, duplicates: records.length - jobs.length, skipped: candidates.length - records.length, jobs };
 }
 
