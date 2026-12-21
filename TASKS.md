@@ -25,6 +25,9 @@
 - [x] Verify automation run-now and failed-run retry branches in Chrome
 - [x] Visit all implemented pages in Chrome and document exact control coverage
 - [x] Verify local clean install, migrations, image startup and restart, and provider contracts
+- [x] Restore PostgreSQL/Redis, apply migration 00900, and rerun the complete service suite (57 passing)
+- [x] Add persisted audit logs, approvals, email threads/messages, notifications and prompt-injection refusal
+- [x] Add named permission-safe adapters for supported manual job-board imports
 - [x] Write the requirement-by-requirement audit and update the handoff
 
 ## Resumption verification
