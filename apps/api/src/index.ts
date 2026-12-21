@@ -25,7 +25,7 @@ import { backfillNormalizedProfileEntities } from './normalized-profile-backfill
 import { createRateLimiter } from './rate-limit.js';
 import { calendarConfigured } from './calendar-provider.js';
 import { importBoard, startDiscovery } from './discovery.js';
-import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
+import { digest, hashPassword, hasRole, sessionToken, validPassword } from './auth.js';
 import {
   accessToken, authorizeUrl, exchangeCode, gmailConfigured, loadToken, makeMime,
   readThread, recipientSchema, revokeToken, sendMessage, storeToken, threadEvidence,
@@ -204,7 +204,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
 
   app.use('/api', wrap(async (req, res, next) => {
     const token = tokenFrom(req);
-    const session = token && await db.session.findUnique({ where: { tokenHash: digest(token) }, include: { user: { select: { id: true, demo: true } } } });
+    const session = token && await db.session.findUnique({ where: { tokenHash: digest(token) }, include: { user: { select: { id: true, demo: true, role: true } } } });
     if (!session || session.expiresAt <= new Date()) return res.status(401).json({ error: 'Sign in to continue' });
     res.locals.user = session.user;
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.path.endsWith('/account/export')) {
@@ -217,7 +217,15 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     }
     return next();
   }));
-  const owner = (res: Response): { id: string; demo: boolean } => res.locals.user;
+  const owner = (res: Response): { id: string; demo: boolean; role: string } => res.locals.user;
+  const requireAdmin: RequestHandler = (_req, res, next) => {
+    if (!hasRole(owner(res).role, 'admin')) return res.status(403).json({ error: 'Administrator role required' });
+    return next();
+  };
+  app.get('/api/admin/audit', requireAdmin, wrap(async (req, res) => {
+    const limit = z.coerce.number().int().min(1).max(200).default(50).parse(req.query.limit);
+    return res.json(await db.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: limit }));
+  }));
   const userProfile = async (id: string) => profileSchema.parse((await db.profile.findUniqueOrThrow({ where: { userId: id } })).data);
   const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
 

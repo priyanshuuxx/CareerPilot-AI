@@ -18,3 +18,8 @@ export async function validPassword(password: string, stored?: string) {
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const sessionToken = () => randomBytes(32).toString('hex');
+
+export type Role = 'candidate' | 'admin';
+export function hasRole(role: unknown, required: Role): boolean {
+  return role === required || (required === 'candidate' && role === 'admin');
+}

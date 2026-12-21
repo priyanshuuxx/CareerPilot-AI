@@ -11,6 +11,7 @@ model User {
   id           String        @id @default(uuid())
   email        String        @unique
   passwordHash String
+  role         String   @default("candidate")
   recoveryHash String?
   demo         Boolean       @default(false)
   createdAt    DateTime      @default(now())
@@ -35,6 +36,7 @@ model User {
   projects       Project[]
   companies      Company[]
   jobSources     JobSource[]
+  @@index([role])
 }
 
 model Education {
