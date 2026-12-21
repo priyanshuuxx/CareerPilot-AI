@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBEDDING_DIMENSIONS, cosineDistanceSql, createEmbedding, evaluateSemanticRanking, openAiEmbeddingProvider, similaritySearchSql, vectorLiteral } from './semantic.js';
+import { EMBEDDING_DIMENSIONS, cosineDistanceSql, createEmbedding, evaluateSemanticRanking, ollamaEmbeddingProvider, openAiEmbeddingProvider, similaritySearchSql, vectorLiteral } from './semantic.js';
 
 describe('semantic embedding boundary', () => {
   it('validates provider output and serializes a pgvector literal', async () => {
@@ -29,5 +29,13 @@ describe('semantic embedding boundary', () => {
     expect(result.dimensions).toBe(EMBEDDING_DIMENSIONS);
     expect(request?.headers.get('authorization')).toBe('Bearer synthetic-key');
     expect(JSON.parse(requestBody)).toMatchObject({ model: 'text-embedding-3-small', dimensions: EMBEDDING_DIMENSIONS });
+  });
+
+  it('projects a real Ollama-shaped embedding response into the pgvector dimension', async () => {
+    const provider = ollamaEmbeddingProvider({ model: 'nomic-embed-text:latest', endpoint: 'http://ollama.test/api/embed', fetcher: async () => new Response(JSON.stringify({ embeddings: [Array.from({ length: 768 }, (_, index) => index + 1)] })) });
+    const result = await createEmbedding(provider, 'React evidence');
+    expect(provider.model).toContain('ollama:nomic-embed-text:latest');
+    expect(result.dimensions).toBe(EMBEDDING_DIMENSIONS);
+    expect(Math.hypot(...result.value)).toBeCloseTo(1, 6);
   });
 });

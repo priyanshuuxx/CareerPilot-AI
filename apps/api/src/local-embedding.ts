@@ -1,7 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validateEmbedding, type EmbeddingProvider } from './semantic.js';
+import { ollamaEmbeddingProvider, validateEmbedding, type EmbeddingProvider } from './semantic.js';
 
 export const localEmbeddingModel = 'Xenova/all-MiniLM-L6-v2@751bff37182d3f1213fa05d7196b954e230abad9:quantized';
 type FeatureExtractor = (text: string, options: { pooling: 'mean'; normalize: true }) => Promise<{ data: Float32Array }>;
@@ -50,6 +50,9 @@ export function localEmbeddingProvider(directory: string, python = process.env.L
 
 let configured: { directory: string; provider: EmbeddingProvider } | undefined;
 export function configuredLocalEmbeddingProvider(directory = process.env.LOCAL_EMBEDDING_MODEL_PATH) {
+  if (process.env.LOCAL_EMBEDDING_PROVIDER === 'ollama') {
+    return ollamaEmbeddingProvider({ model: process.env.OLLAMA_EMBEDDING_MODEL, endpoint: process.env.OLLAMA_EMBEDDING_ENDPOINT });
+  }
   if (!directory || !isAbsolute(directory)) return undefined;
   if (configured?.directory !== directory) configured = { directory, provider: localEmbeddingProvider(directory) };
   return configured.provider;

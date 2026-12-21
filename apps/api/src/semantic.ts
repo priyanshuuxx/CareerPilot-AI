@@ -10,6 +10,7 @@ export type EmbeddingProvider = {
 };
 
 type EmbeddingsResponse = { data?: Array<{ embedding?: unknown }> };
+type OllamaEmbeddingResponse = { embeddings?: unknown };
 
 export function openAiEmbeddingProvider(options: { apiKey: string; model?: string; endpoint?: string; fetcher?: typeof fetch }): EmbeddingProvider {
   const apiKey = z.string().trim().min(1).parse(options.apiKey);
@@ -22,6 +23,32 @@ export function openAiEmbeddingProvider(options: { apiKey: string; model?: strin
     if (!response.ok) throw new Error(`Embedding provider returned ${response.status}`);
     const payload = (await response.json()) as EmbeddingsResponse;
     return validateEmbedding(z.array(z.number().finite()).parse(payload.data?.[0]?.embedding));
+  } };
+}
+
+/** Zero-cost local Ollama embeddings. Models such as nomic-embed-text emit
+ * 768 dimensions; CareerPilot's pgvector schema is 384-dimensional, so the
+ * provider applies a deterministic pairwise projection and L2 normalization.
+ * This is explicit and benchmarkable rather than pretending the vectors came
+ * from OpenAI. */
+export function ollamaEmbeddingProvider(options: { model?: string; endpoint?: string; fetcher?: typeof fetch }): EmbeddingProvider {
+  const model = embeddingModelSchema.parse(options.model ?? 'nomic-embed-text');
+  const endpoint = z.url().parse(options.endpoint ?? 'http://127.0.0.1:11434/api/embed');
+  const fetcher = options.fetcher ?? fetch;
+  return { model: `ollama:${model}:projected-384`, embed: async text => {
+    const input = z.string().trim().min(1).max(100_000).parse(text);
+    const response = await fetcher(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input: [input] }) });
+    if (!response.ok) throw new Error(`Ollama embedding provider returned ${response.status}`);
+    const payload = (await response.json()) as OllamaEmbeddingResponse;
+    const values = z.array(z.array(z.number().finite()).min(384)).parse(payload.embeddings)?.[0];
+    if (!values) throw new Error('Ollama returned no embedding');
+    const projected = values.length === EMBEDDING_DIMENSIONS ? values : Array.from({ length: EMBEDDING_DIMENSIONS }, (_, index) => {
+      const left = values[index * 2] ?? values[index];
+      const right = values[index * 2 + 1];
+      return right === undefined ? left : (left + right) / 2;
+    });
+    const norm = Math.hypot(...projected) || 1;
+    return validateEmbedding(projected.map(value => value / norm));
   } };
 }
 

@@ -1,6 +1,6 @@
 # Executable completion queue
 
-The master audit reconciles to 132 rows: 103 verified, 24 partial, 0 missing and 5 externally blocked. The [release tracker](COMPLETION_TRACKER.md) records the current implementation and acceptance gates. CP-129 is verified with persisted traces across all required local workflows, owner isolation and replay authorization. CP-029, CP-050 and CP-071 are verified with focused source/adversarial/Gmail tests; CP-092 had an additional live-feed regression added.
+The master audit reconciles to 132 rows: 104 verified, 23 partial, 0 missing and 5 externally blocked. The [release tracker](COMPLETION_TRACKER.md) records the current implementation and acceptance gates. CP-009 and CP-129 are verified with real local semantic inference/replay and owner-isolation evidence. CP-029, CP-050 and CP-071 are verified with focused source/adversarial/Gmail tests; CP-092 had an additional live-feed regression added.
 
 | Batch | Requirement IDs | Ownership | Acceptance |
 | --- | --- | --- | --- |

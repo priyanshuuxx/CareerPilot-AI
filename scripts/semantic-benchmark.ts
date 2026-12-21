@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { localEmbeddingProvider } from '../apps/api/src/local-embedding.js';
+import { configuredLocalEmbeddingProvider, localEmbeddingProvider } from '../apps/api/src/local-embedding.js';
 import { createEmbedding } from '../apps/api/src/semantic.js';
 import { rankSemanticListings } from '../apps/api/src/semantic-ranking.js';
 
@@ -30,11 +30,13 @@ const scenarios = [
     'Capacity planner. Manage cloud memory allocation for scheduled backups.', ] },
 ];
 
+async function main() {
 const modelDirectory = process.env.LOCAL_EMBEDDING_MODEL_PATH;
 const databaseUrl = process.env.TEST_DATABASE_URL;
-if (!modelDirectory || !databaseUrl) throw new Error('Set LOCAL_EMBEDDING_MODEL_PATH and TEST_DATABASE_URL for the benchmark');
+if ((!modelDirectory && process.env.LOCAL_EMBEDDING_PROVIDER !== 'ollama') || !databaseUrl) throw new Error('Set LOCAL_EMBEDDING_MODEL_PATH (or LOCAL_EMBEDDING_PROVIDER=ollama) and TEST_DATABASE_URL for the benchmark');
 const db = new PrismaClient({ datasourceUrl: databaseUrl });
-const provider = localEmbeddingProvider(modelDirectory);
+const provider = configuredLocalEmbeddingProvider(modelDirectory) ?? (modelDirectory ? localEmbeddingProvider(modelDirectory) : undefined);
+if (!provider) throw new Error('No local embedding provider configured');
 const key = crypto.randomUUID();
 const tokenize = (text: string) => new Set(text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
 const results: { semantic: number[]; deterministic: number[]; ids: string[]; ranked: string[]; lexical: string[]; inferenceMs: number; sqlAndQueryMs: number }[] = [];
@@ -87,3 +89,6 @@ try {
   await db.user.deleteMany({ where: { email: { startsWith: `semantic-fixture-${key}-` } } });
   await db.$disconnect();
 }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
