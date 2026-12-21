@@ -98,8 +98,32 @@ test('PDF version review, keyword evidence, and optional schedule controls', asy
       await expect(page.getByText('Stopped', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Run now' })).toBeDisabled();
       await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.getByRole('button', { name: 'Run now', exact: true }).click();
+      await expect(page.getByText('Import queued. Refresh activity to view the result.', { exact: true })).toBeVisible();
+      let syntheticDeleted = false;
+      await page.route('**/api/automation', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        if (syntheticDeleted) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        const now = new Date().toISOString();
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{
+          id: 'synthetic-schedule', provider: 'greenhouse', board: 'synthetic-board', company: 'Synthetic Company',
+          hours: 12, enabled: true, stopped: false, timezone: 'UTC', localTime: null, prepareDrafts: false,
+          nextRun: now, runs: [{ id: 'failed-fixture', status: 'failed', imported: 0, prepared: 0,
+            error: 'Synthetic upstream failure', updatedAt: now, createdAt: now }],
+        }]) });
+      });
+      await page.route('**/api/automation/*/retry/failed-fixture', route => route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ queued: true }) }));
+      await page.route('**/api/automation/synthetic-schedule', route => {
+        if (route.request().method() === 'DELETE') {
+          syntheticDeleted = true;
+          return route.fulfill({ status: 204, body: '' });
+        }
+        return route.continue();
+      });
       await page.getByRole('button', { name: 'Refresh activity' }).click();
       await expect(page.getByText(/Next import/)).toBeVisible();
+      await page.getByRole('button', { name: 'Retry failed run' }).click();
+      await expect(page.getByText('Retry queued. Refresh activity to view the attempt.', { exact: true })).toBeVisible();
 
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'Delete schedule' }).click();

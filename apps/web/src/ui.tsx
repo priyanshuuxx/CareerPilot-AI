@@ -8,7 +8,7 @@ type Resume = { id: string; filename: string; text: string };
 type Analysis = { score: number; breakdown: { factor: string; points: number; max: number }[]; missingSkills: string[]; classification: string; explanations: string[]; checks: { evidence: string; result: string }[]; skills: { skill: string; evidence: string }[]; risk: { level: string; evidence: string; blocked: boolean; restrictions?: string[] } };
 type Interview = { question: string; guidance: string; evidence?: string };
 type Schedule = { id: string; company: string; provider: string; board: string; hours: number; enabled: boolean; stopped: boolean; timezone: string; localTime?: string; prepareDrafts: boolean; nextRun: string; runs: { id: string; status: string; imported: number; prepared: number; error?: string; updatedAt: string }[] };
-type Intelligence = { skills: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
+type Intelligence = { skills: string[]; missingSkills?: string[]; opportunities: { id: string; title: string; company: string; score: number; classification: string; rank: number; rankingEvidence: string[];
   keywords: { skill: string; evidence: string }[]; risk: Analysis['risk'] }[] };
 type Gmail = { available: boolean; mailbox?: string };
 type Application = { id: string; gmailThreadId?: string; recipient?: string; attachmentName?: string; job: Job; status: string; subject: string; body: string; notes?: string; followUpAt?: string; submissionReference?: string; matchScore?: number; channel?: string; createdAt: string; events: { id: string; status: string; createdAt: string }[] };
@@ -473,7 +473,7 @@ export default function App() {
       </>}
       {page === 'Saved jobs' && renderJobs(jobs.filter(job => job.saved))}
       {page === 'Intelligence' && (intelligence ? <>
-        <CareerGraph skills={intelligence.skills} opportunities={intelligence.opportunities} projects={profile?.projects}
+        <CareerGraph skills={intelligence.skills} missingSkills={intelligence.missingSkills ?? []} opportunities={intelligence.opportunities} projects={profile?.projects}
           node={selectedSkill} onSelectSkill={setSelectedSkill} />
         <div className="sectionHead"><div><h2>Ranked opportunities</h2><p>Ordered by restrictions, mandatory conflicts, and a rank based on fit, recency, evidence and application access. Up to 100 recent listings.</p></div></div>
         {intelligence.opportunities.filter(item => !selectedSkill || item.keywords.some(keyword => keyword.skill === selectedSkill)).map(item =>
