@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Card, Stack } from './ui-primitives';
+import { motion } from 'framer-motion';
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 export type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Action = (action: () => Promise<void>) => Promise<void>;
@@ -399,9 +401,11 @@ export function Impact({ api, perform, busy }: Controls) {
     <label>Activity period <select value={period} onChange={event => { setPeriod(Number(event.target.value)); setSelected(''); }}>
       <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
     </select></label>
-    <div className="impact-chart">{activity.map(row => <button className="secondary" key={row.day} aria-pressed={selected === row.day} onClick={() => setSelected(row.day)}>
-      <span>{row.day}</span><meter value={row.count} min={0} max={max} aria-label={`${row.count} applications`} /><span>{row.count}</span>
-    </button>)}</div>
+    <motion.div className="impact-chart" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+      <ResponsiveContainer width="100%" height={220}><LineChart data={activity} onClick={state => { const day = state?.activeLabel; if (day) setSelected(String(day)); }}>
+        <CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} width={28} /><Tooltip /><Line type="monotone" dataKey="count" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} />
+      </LineChart></ResponsiveContainer>
+    </motion.div>
     {selected && <p role="status">{selected}: {activity.find(row => row.day === selected)?.count ?? 0} records created.</p>}
     {!activity.length && <p>No application activity in this period.</p>}
     <h3>Pipeline outcomes</h3>

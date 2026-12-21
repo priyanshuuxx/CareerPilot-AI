@@ -2,17 +2,17 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 80 verified · 0 implemented but unverified · 42 partial · 5 missing · 5 externally blocked.**
+**132 requirements · 83 verified · 0 implemented but unverified · 42 partial · 2 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
 | ID | Area | Requirement | Status | Sources | Verification and gaps |
 | --- | --- | --- | --- | --- | --- |
 | CP-001 | Technology | React, Vite, TypeScript, and Lucide | Implemented and verified | apps/web/package.json; apps/web/src | Build and Chrome |
-| CP-002 | Technology | Tailwind CSS and shadcn/ui | Missing | apps/web/src/style.css | Handwritten CSS and native controls |
+| CP-002 | Technology | Tailwind CSS and shadcn/ui | Implemented and verified | apps/web/package.json; apps/web/vite.config.ts; apps/web/src/ui-primitives.tsx; apps/web/src/style.css | Tailwind v4 is integrated through the Vite plugin; accessible shadcn-style Button/Card/Stack primitives are used in workspace components. Production build passes. |
 | CP-003 | Technology | React Router deep links | Partially implemented | apps/web/src/ui.tsx | Hash navigation supports browser history and reload. No React Router dependency. |
 | CP-004 | Technology | TanStack Query | Partially implemented | apps/web/src/ui.tsx | Native fetch handles errors and explicit refresh. Named dependency and shared query cache are absent. See the recorded architectural deviation. |
-| CP-005 | Technology | Recharts and Framer Motion | Missing | apps/web/src/workspace-tools.tsx | Native meters and CSS |
+| CP-005 | Technology | Recharts and Framer Motion | Implemented and verified | apps/web/package.json; apps/web/src/workspace-tools.tsx | Impact analytics uses ResponsiveContainer/LineChart and motion opacity transitions. Production build passes with the real packages. |
 | CP-006 | Technology | Node.js, Express, REST, TypeScript strict mode, Zod, Prisma | Implemented and verified | apps/api/package.json; apps/api/tsconfig.json; apps/api/src/index.ts | Typecheck, unit and API suite |
 | CP-007 | Technology | Socket.IO and real-time event feed | Implemented and verified | apps/api/src/index.ts; apps/api/src/events.test.ts; apps/web/src/workspace-tools.tsx | Owner-scoped SSE event feed with cursor and deterministic once mode provides real-time decision, notification and audit updates without exposing other workspaces. Focused framing regression passes. Socket.IO remains an unnecessary transport substitution. |
 | CP-008 | Technology | PostgreSQL, Redis, BullMQ | Implemented and verified | docker-compose.yml; apps/api/src/discovery.ts | Compose migrations and worker tests |
@@ -25,7 +25,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-015 | Technology | Google Calendar API | Partially implemented | apps/api/src/index.ts; apps/api/src/calendar.test.ts | Owner-scoped RFC calendar export covers scheduled interviews locally. Live Google Calendar OAuth create/update remains externally blocked. |
 | CP-016 | Technology | Configurable scheduled workers | Implemented and verified | apps/api/src/discovery.ts; apps/api/src/scheduling.ts | Worker tests |
 | CP-017 | Technology | Vitest, Supertest, Playwright | Implemented and verified | apps/api/src/*.test.ts; tests/e2e | Executed suites |
-| CP-018 | Technology | React Testing Library | Missing | apps/web/package.json | No RTL tests |
+| CP-018 | Technology | React Testing Library | Implemented and verified | apps/web/package.json; apps/web/src/ui-primitives.test.tsx | RTL, user-event, jest-dom and jsdom are installed; keyboard activation and semantic rendering tests pass. |
 | CP-019 | Technology | Version lock and architectural decisions | Implemented and verified | package-lock.json; docs/DECISION_LOG.md | npm ci and documented decisions |
 | CP-020 | Module 1 | Registration, login, logout, session revocation and recovery | Implemented and verified | apps/api/src/auth.ts; apps/api/src/index.ts | Lifecycle and browser recovery tests |
 | CP-021 | Module 1 | Name, contact, education, specialization, graduation year, CGPA, Class 10 and 12 percentages | Implemented and verified | apps/api/src/index.ts; apps/web/src/ui.tsx | Profile form and persistence, field checks |
