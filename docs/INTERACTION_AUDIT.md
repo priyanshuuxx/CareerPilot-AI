@@ -7,7 +7,7 @@ Chrome 159 opened every implemented workspace screen at 1280 px and 390 px in li
 | Screen | Exercised and observed | Remaining checks |
 | --- | --- | --- |
 | Sign-in and registration | Create account, switch form, sign in, sign out, generate and redeem recovery code, start synthetic demo | Live OAuth return under a deployed HTTPS origin |
-| Overview | Navigation, eligibility, practice, bookmark and draft actions | Additional empty and provider-failure states |
+| Overview | Navigation, notification loading/empty/error states, mark-read, eligibility, practice, bookmark and draft actions | Live provider notification population and screen-reader walkthrough |
 | Discover jobs | Description import, CSV upload, search, eligibility evidence, interview feedback, synthetic insight, timeline | Public board import through UI on unstable external networks. Adapters had earlier live HTTP checks |
 | Saved jobs | Bookmark saved and page opened. Empty state and mobile navigation | Removing a saved job from the populated mobile page |
 | Applications | List and Kanban, search, filter, sort, approve, quality checks, browser preview, simulate send and reply, follow-up draft, date, outcome, drag to Offer, CSV | Live Gmail send and sync. Cross-browser drag. Repeated concurrent edits |

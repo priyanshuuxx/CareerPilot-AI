@@ -29,6 +29,8 @@ See [Demo guide](DEMO_GUIDE.md), [Test results](TESTING.md), and [Master require
 | Reproducible measurements and independent cases | [Benchmark](BENCHMARK.md), [Test results](../TEST_RESULTS.md) |
 | Security, privacy and evaluation boundaries | [Threat model](THREAT_MODEL.md), [Live verification](LIVE_VERIFICATION.md) |
 | Evidence and interview preparation | [Codex evidence pack](CODEX_EVIDENCE_PACK.md), [Judge questions](JUDGE_QUESTIONS.md) |
+| Judge-facing evidence index | [Submission evidence index](SUBMISSION_EVIDENCE_INDEX.md) |
+| Pitch deck outline | [Pitch deck outline](PITCH_DECK_OUTLINE.md) |
 | Official rules and readiness | [Official requirements](OFFICIAL_COMPETITION_REQUIREMENTS.md), [Sprint checklist](FINAL_SPRINT_CHECKLIST.md) |
 
 ## Presentation content
