@@ -206,6 +206,10 @@ export default function App() {
       <div className="brand"><Sparkles size={19} /> CareerPilot<b>AI</b></div>
       <h1>{recoveryMode ? 'Reset your password' : register ? 'Create your account' : 'Sign in to CareerPilot'}</h1>
       {messages}
+      {!register && !recoveryMode && <>
+        <button type="button" className="primary" disabled={busy} onClick={() => signIn()}>Explore a synthetic demo</button>
+        <hr />
+      </>}
       {register && !recoveryMode && <label>Name<input name="name" required maxLength={100} autoComplete="name" /></label>}
       <label>Email<input name="email" type="email" required autoComplete="email" /></label>
       <label>{recoveryMode ? 'New password' : 'Password'}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete={register || recoveryMode ? 'new-password' : 'current-password'} /></label>
@@ -215,8 +219,6 @@ export default function App() {
         <button type="button" className="link" onClick={() => { setRegister(!register && !recoveryMode); setRecoveryMode(false); setError(''); }}>{register || recoveryMode ? 'Back to sign in' : 'Create an account'}</button>
       </div>
       {!register && !recoveryMode && <button type="button" className="link" onClick={() => { setRecoveryMode(true); setError(''); }}>Use a recovery code</button>}
-      <hr />
-      <button type="button" className="secondary" disabled={busy} onClick={() => signIn()}>Explore a synthetic demo</button>
     </form>
   </main>;
 
@@ -325,10 +327,12 @@ export default function App() {
           <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
             const next = await api<Analysis>(`/jobs/${job.id}/analyze`, 'POST');
             setAnalysis(previous => ({ ...previous, [job.id]: next }));
+            setNotice(`Analysis ready for ${job.title}. ${format(next.classification)}. Review the evidence on the listing card.`);
           })}><Sparkles size={14} /> Analyze</button>
           <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
             const result = await api<{ questions: Interview[] }>(`/jobs/${job.id}/interview`);
             setInterview(previous => ({ ...previous, [job.id]: result.questions }));
+            setNotice(`Interview questions are ready on the ${job.title} listing card.`);
           })}>Practice interview</button>
           {session?.ai && <button className="secondary" disabled={busy} onClick={() => {
             if (!window.confirm('Send the job title and listing excerpts to OpenAI for tailored practice?')) return;
@@ -373,25 +377,41 @@ export default function App() {
         <button className="link" aria-label="Sign out" disabled={busy} onClick={() => void perform(async () => { await api('/auth/logout', 'POST'); forgetSession(); })}><LogOut size={16} /></button></div>
     </aside>
     <main id="workspace-content" tabIndex={-1}>
-      <label className="mobile-page">Go to page<select value={page} onChange={event => setPage(event.target.value as Page)}>
+      <label className="mobile-page">Go to page<select value={page} onChange={event => {
+        const next = event.target.value as Page;
+        setPage(next);
+        setError('');
+        setNotice('');
+        if (next !== 'Profile') setRecoveryCode('');
+      }}>
         {pages.map(([name]) => <option key={name} value={name}>{name}</option>)}
       </select></label>
       <header><h1>{page}</h1><div className="headerRight">{session.demo && <span className="badge amber">Synthetic demo</span>}<button className="primary" onClick={openImport}><Plus size={16} /> Import a job</button></div></header>
       {messages}
       {page === 'Overview' && <>
+        {session.demo && <section className="demo-route" aria-label="Guided demo">
+          <div><h2>Explore a synthetic application</h2><p>Compare the three seeded listings, then walk a draft through approval and a simulated response.</p></div>
+          <div className="actionRow">
+            <button className="primary" disabled={busy || !jobs.some(job => job.source === 'synthetic_demo')} onClick={() => {
+              const examples = jobs.filter(job => job.source === 'synthetic_demo');
+              void perform(async () => {
+                const results = await Promise.all(examples.map(async job =>
+                  [job.id, await api<Analysis>(`/jobs/${job.id}/analyze`, 'POST')] as const));
+                setAnalysis(previous => ({ ...previous, ...Object.fromEntries(results) }));
+                setFilter('');
+                setPage('Discover jobs');
+                setNotice(`Compared ${results.length} synthetic listings. Review the eligibility and risk evidence on each card.`);
+              });
+            }}>Compare job evidence</button>
+            <button className="secondary" onClick={() => setPage('Applications')}>Review application tracker</button>
+            <button className="secondary" onClick={() => setPage('Analytics')}>Explore recorded impact</button>
+          </div>
+        </section>}
         <div className="metrics">{[
           ['Imported jobs', jobs.length], ['Applications tracked', applications.length],
           ['Awaiting approval', applications.filter(item => item.status === 'awaiting_approval').length],
           [session.demo ? 'Simulated replies' : 'Approved drafts', applications.filter(item => item.status === (session.demo ? 'simulated_reply' : 'approved')).length],
         ].map(([label, value]) => <div className="metric" key={label}><div><small>{label}</small><strong>{value}</strong></div></div>)}</div>
-        {session.demo && <section className="demo-route" aria-label="Guided demo">
-          <div><h2>Explore a synthetic application</h2><p>Compare the three seeded listings, then walk a draft through approval and a simulated response.</p></div>
-          <div className="actionRow">
-            <button className="secondary" onClick={() => setPage('Discover jobs')}>Compare job evidence</button>
-            <button className="secondary" onClick={() => setPage('Applications')}>Review application tracker</button>
-            <button className="secondary" onClick={() => setPage('Analytics')}>Explore recorded impact</button>
-          </div>
-        </section>}
         <div className="sectionHead"><h2>Recent jobs</h2><button className="link" onClick={() => setPage('Discover jobs')}>View all</button></div>{renderJobs(jobs.slice(0, 3))}
       </>}
       {page === 'Discover jobs' && <>

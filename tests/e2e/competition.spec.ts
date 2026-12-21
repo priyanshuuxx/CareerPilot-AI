@@ -7,6 +7,16 @@ test('competition features share one persistent synthetic workspace', async ({ p
   await page.getByRole('button', { name: 'Explore a synthetic demo' }).click();
   const nav = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
   try {
+    await page.getByRole('button', { name: 'Compare job evidence' }).click();
+    await expect(page.getByRole('status')).toHaveText(/Compared 3 synthetic listings/);
+    const tern = page.getByRole('article').filter({ hasText: 'Frontend Engineering Intern' });
+    const mica = page.getByRole('article').filter({ hasText: 'Platform Engineering Intern' });
+    const fee = page.getByRole('article').filter({ hasText: 'Junior Web Developer' });
+    await expect(tern.getByText('Potentially eligible', { exact: true })).toBeVisible();
+    await expect(mica.getByText('Ineligible', { exact: true })).toBeVisible();
+    await expect(mica.getByRole('button', { name: 'Prepare draft' })).toBeDisabled();
+    await expect(fee.getByText(/Draft preparation blocked. Listing requests a payment/)).toBeVisible();
+    await expect(fee.getByRole('button', { name: 'Prepare draft' })).toBeDisabled();
     await nav('Company checks');
     await page.getByLabel('Company listing').selectOption({ label: 'Tern Systems · Frontend Engineering Intern' });
     await page.getByRole('button', { name: 'Check company registry' }).click();

@@ -332,8 +332,10 @@ export function CareerGraph({ skills, opportunities, projects, node, onSelectSki
   const [jobId, setJobId] = useState('');
   const connected = opportunities.filter(job => !node || job.keywords.some(match => match.skill === node));
   const activeJob = connected.find(job => job.id === jobId);
-  const projectMatches = node && projects ? projects.split(/\n|[.!?]/).filter(line =>
-    ( ` ${line.toLowerCase()} `).includes(node.toLowerCase())).slice(0, 8) : [];
+  const projectMatches = node && projects ? projects.split(/\n|(?<=[.!?])\s+/).filter(line => {
+    const term = node.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\w+#])${term}(?![\\w+#])`, 'i').test(line);
+  }).slice(0, 8) : [];
   return <section className="form">
     <h2>Career intelligence graph</h2>
     <p>Select a skill, then a linked role to see the job text connecting them.</p>
@@ -367,7 +369,7 @@ export function Impact({ api, perform, busy }: Controls) {
   const load = async () => { setData(await api<ImpactData>('/impact')); setError(''); };
   useEffect(() => { void load().catch(failure => setError(String(failure.message))); }, [api]);
   if (!data) return <div className="form" role={error ? 'alert' : 'status'}>{error || 'Loading recorded impact…'}</div>;
-  const since = new Date(Date.now() - period * 86400000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - (period - 1) * 86400000).toISOString().slice(0, 10);
   const activity = data.activity.filter(row => row.day >= since);
   const max = Math.max(1, ...activity.map(row => row.count));
   return <section className="form">

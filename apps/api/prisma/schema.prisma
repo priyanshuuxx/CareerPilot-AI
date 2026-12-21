@@ -45,6 +45,7 @@ model Job {
   userId      String
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   fingerprint String
+  listingKey  String?
   title       String
   company     String
   location    String
@@ -61,6 +62,7 @@ model Job {
   decisions DecisionEvent[]
   reviews ResumeReview[]
   @@unique([userId, fingerprint])
+  @@unique([userId, listingKey])
   @@index([userId, createdAt])
 }
 

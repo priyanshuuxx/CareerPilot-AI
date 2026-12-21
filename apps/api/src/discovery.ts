@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { Queue, Worker, type ConnectionOptions } from 'bullmq';
 import { digest } from './auth.js';
+import { listingIdentity } from './job-identity.js';
 import { getBoard } from './sources.js';
 import { prepareDraft } from './quality.js';
 import { nextDiscovery } from './scheduling.js';
@@ -22,13 +23,15 @@ export async function importBoard(
     if (title.trim().length < 2 || description.trim().length < 30 || !/^https?:\/\//i.test(url) || URL.canParse(url) === false) return [];
     return [{ title: title.trim().slice(0, 160), location: location.trim().slice(0, 160),
       description: description.trim().slice(0, 30000), url: url.length <= 2000 ? url : undefined,
-      company: input.company, userId, source: input.provider, sourcePostedAt, sourceUpdatedAt, fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
+      company: input.company, userId, source: input.provider, sourcePostedAt, sourceUpdatedAt, listingKey: listingIdentity(url), fingerprint: digest(JSON.stringify([input.provider, input.board, externalId])) }];
   });
   const jobs = await db.job.createManyAndReturn({ data: records, skipDuplicates: true });
   const inserted = new Set(jobs.map(job => job.fingerprint));
   for (const record of records) {
     if (inserted.has(record.fingerprint)) continue;
-    const where = { userId, fingerprint: record.fingerprint };
+    const key = record.listingKey;
+    const duplicate = key ? await db.job.findUnique({ where: { userId_listingKey: { userId, listingKey: key } }, select: { id: true } }) : null;
+    const where = duplicate ? { userId, id: duplicate.id } : { userId, fingerprint: record.fingerprint };
     if (record.sourcePostedAt) await db.job.updateMany({ where: { ...where, sourcePostedAt: null }, data: { sourcePostedAt: record.sourcePostedAt } });
     if (record.sourceUpdatedAt) await db.job.updateMany({ where: { ...where,
       OR: [{ sourceUpdatedAt: null }, { sourceUpdatedAt: { lt: record.sourceUpdatedAt } }] },

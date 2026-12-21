@@ -66,3 +66,25 @@ it.skipIf(!databaseUrl)('refreshes metadata without changing the listing id or c
     expect(await db.job.findMany({ where: { userId: owner.id } })).toMatchObject([{ id, saved: true, sourcePostedAt: date, sourceUpdatedAt: date }]);
   } finally { await db.user.delete({ where: { id: owner.id } }); await db.$disconnect(); }
 });
+
+it.skipIf(!databaseUrl)('deduplicates an ATS board listing against an existing attributed copy for its owner', async () => {
+  const { importBoard } = await import('./discovery.js');
+  const { listingIdentity } = await import('./job-identity.js');
+  const db = new PrismaClient({ datasourceUrl: databaseUrl! });
+  const owner = await db.user.create({ data: { email: `${crypto.randomUUID()}@example.test`, passwordHash: 'fixture' } });
+  try {
+    const storedUrl = 'https://boards.greenhouse.io/fixture/jobs/421?utm_source=manual';
+    const date = new Date('2026-12-20T12:00:00Z');
+    const vacancy = { title: 'Fixture Engineer', description: 'Required skills: React and TypeScript.', location: 'Remote' };
+    const original = await db.job.create({ data: { ...vacancy, userId: owner.id, company: 'Fixture Co',
+      fingerprint: 'synthetic-existing', source: 'manual', url: storedUrl, listingKey: listingIdentity(storedUrl), saved: true } });
+    const result = await importBoard(db, { provider: 'greenhouse', board: 'fixture', company: 'Fixture Co' }, owner.id, async () => [{
+      ...vacancy, externalId: '421', url: 'https://job-boards.greenhouse.io/fixture/jobs/421', sourcePostedAt: date,
+    }]);
+    expect(result).toMatchObject({ imported: 0, duplicates: 1 });
+    expect(await db.job.findMany({ where: { userId: owner.id } })).toEqual([
+      expect.objectContaining({ id: original.id, saved: true, source: 'manual', sourcePostedAt: date }),
+    ]);
+    expect(listingIdentity('https://example.test/fixture/jobs/421')).toBeUndefined();
+  } finally { await db.user.delete({ where: { id: owner.id } }); await db.$disconnect(); }
+});

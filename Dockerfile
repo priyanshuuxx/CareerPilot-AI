@@ -22,4 +22,6 @@ COPY --from=build --chown=node:node /app /app
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000 SERVE_WEB=true ALLOW_DEMO=false
 EXPOSE 4000
-CMD ["npm", "start"]
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
+    CMD node -e 'fetch("http://127.0.0.1:"+process.env.PORT+"/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})'
+CMD ["node", "--env-file-if-exists=.env", "apps/api/dist/index.js"]

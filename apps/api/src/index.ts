@@ -8,6 +8,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { estimateCost } from './openai-transport.js';
 import { runtimeConfig } from './runtime-config.js';
+import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
 import { workspaceFeatures } from './workspace-features.js';
 import { prepareDraft, qualityReview } from './quality.js';
@@ -428,7 +429,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.post('/api/jobs', wrap(async (req, res) => {
     const data = jobSchema.parse(req.body);
     const fingerprint = manualFingerprint(data);
-    const job = await db.job.create({ data: { ...data, fingerprint, source: 'manual', userId: owner(res).id } });
+    const job = await db.job.create({ data: { ...data, fingerprint, listingKey: listingIdentity(data.url), source: 'manual', userId: owner(res).id } });
     res.status(201).json(job);
   }));
   app.post('/api/jobs/csv', limitAuth, wrap(async (req, res) => {
@@ -441,7 +442,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       const input = jobSchema.safeParse({ ...row, location: row.location || undefined, url: row.url || undefined });
       if (!input.success) { rejected.push(index + 1); return []; }
       return [{ ...input.data, userId: owner(res).id, source: 'csv',
-        fingerprint: manualFingerprint(input.data) }];
+        fingerprint: manualFingerprint(input.data), listingKey: listingIdentity(input.data.url) }];
     });
     const result = await db.job.createMany({ data, skipDuplicates: true });
     return res.status(201).json({ imported: result.count, duplicates: data.length - result.count, rejected });

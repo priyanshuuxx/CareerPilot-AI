@@ -41,6 +41,34 @@ export function explicitSkillTerms(description: string, includePreferred = false
   }))];
 }
 
+function applicationDeadline(clauses: string[]) {
+  const dates = clauses.flatMap(evidence => {
+    const match = evidence.match(/\b(?:(original|extended|updated|revised|new)\s+)?(?:applications? close|application deadline)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i);
+    if (!match) return [];
+    const date = new Date(`${match[2]}T00:00:00.000Z`);
+    const valid = Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === match[2];
+    return [{ revision: match[1]?.toLowerCase(), date: match[2], valid, evidence }];
+  });
+  const revisions = dates.filter(entry => entry.revision && entry.revision !== 'original');
+  const effective = revisions.length ? revisions : dates.filter(entry => entry.revision !== 'original');
+  const candidates = effective.length ? effective : dates;
+  const first = candidates[0];
+  const confirmed = first?.valid && candidates.every(entry => entry.valid && entry.date === first.date);
+  return { current: confirmed ? first : undefined, needsReview: candidates.length > 0 && !confirmed };
+}
+
+function listingCompensation(clauses: string[]) {
+  const stated = clauses.flatMap(clause => {
+    if (!/\b(salary|stipend|compensation|pay)\b/i.test(clause)) return [];
+    if (/\b(?:after|upon (?:completion|confirmation)|up to|performance[- ]based|bonus|commission)\b/i.test(clause)) return [];
+    const pay = parseCompensation(clause);
+    return pay ? [pay] : [];
+  });
+  const first = stated[0];
+  if (!first || stated.some(pay => pay.currency !== first.currency || pay.period !== first.period)) return undefined;
+  return stated.reduce((lowest, pay) => pay.low < lowest.low || (pay.low === lowest.low && pay.high < lowest.high) ? pay : lowest);
+}
+
 export function assess(profile: Candidate, job: Vacancy) {
   const clauses = job.description.split(/\n|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
   const tech = clauses.filter(line => /\b(?:required skills|must know|experience with|proficien\w* in)\b/i.test(line));
@@ -83,11 +111,8 @@ export function assess(profile: Candidate, job: Vacancy) {
     && !/\b(?:no|without|zero)\s+(?:(?:registration|application|assessment|processing)\s+)?fees?\b/i.test(line));
   const unpaid = clauses.find(line => /\bunpaid (?:internship|role|position)\b/i.test(line) && !/\bnot unpaid\b/i.test(line));
   const caution = clauses.find(line => /\b(?:unpaid internship|commission[- ]only|performance[- ]only)\b/i.test(line));
-  const deadlineEvidence = clauses.find(line => /\b(?:applications? close|application deadline)\s*:\s*\d{4}-\d{2}-\d{2}\b/i.test(line));
-  const deadline = deadlineEvidence?.match(/\d{4}-\d{2}-\d{2}/)?.[0];
-  const parsedDeadline = deadline ? new Date(`${deadline}T00:00:00.000Z`) : undefined;
-  const expired = Boolean(deadline && parsedDeadline && Number.isFinite(parsedDeadline.getTime())
-    && parsedDeadline.toISOString().slice(0, 10) === deadline && deadline < new Date().toISOString().slice(0, 10));
+  const deadline = applicationDeadline(clauses);
+  const expired = Boolean(deadline.current && deadline.current.date < new Date().toISOString().slice(0, 10));
   const excluded = profile.exclusions.some(company => company.toLowerCase() === job.company.toLowerCase());
   const location = profile.locations.some(item => item.toLowerCase() === job.location.toLowerCase());
   const interest = profile.roles?.split(/[,;]/).some(role => role.trim().length >= 3 && 'title' in job && String(job.title).toLowerCase().includes(role.trim().toLowerCase()));
@@ -97,7 +122,7 @@ export function assess(profile: Candidate, job: Vacancy) {
   const education = checks.filter(check => !experience.includes(check));
   const preferredPay = /\bintern(?:ship)?\b/i.test(job.title ?? '') ? profile.minStipend || profile.minCompensation : profile.minCompensation;
   const minimum = parseCompensation(preferredPay ?? '');
-  const postedPay = parseCompensation(clauses.find(line => /\b(salary|stipend|compensation|pay)\b/i.test(line) && parseCompensation(line)) ?? '');
+  const postedPay = listingCompensation(clauses);
   const payComparable = minimum && postedPay && minimum.currency === postedPay.currency && minimum.period === postedPay.period;
   const payDecision = payComparable ? postedPay.low >= minimum.low ? 'meets_minimum' : postedPay.high >= minimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
   const breakdown = [
@@ -123,7 +148,8 @@ export function assess(profile: Candidate, job: Vacancy) {
       location ? 'Location matches a stated preference.' : 'Location preference match is unconfirmed.',
       ...(postedPay ? [`Listed compensation ${postedPay.evidence}. ${payDecision === 'unknown' ? 'No comparable confirmed preference.' : payDecision.replaceAll('_', ' ')}.`] : []),
       ...(interest ? ['Listing title matches a stated role interest.'] : []),
-      ...(expired ? [`The stated application deadline has passed (UTC date). ${deadlineEvidence}`] : []),
+      ...(expired && deadline.current ? [`The stated application deadline has passed (UTC date). ${deadline.current.evidence}`] : []),
+      ...(deadline.needsReview ? ['Review the conflicting or invalid deadline dates in the original listing.'] : []),
       'Unverified requirements earn zero points. Review requirements in the original listing.'],
     risk: {
       level: payment ? 'high_risk' : caution ? 'caution' : 'unverified',
