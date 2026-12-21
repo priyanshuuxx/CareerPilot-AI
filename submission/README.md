@@ -16,5 +16,6 @@ CareerPilot combines deterministic eligibility and safety rules with a model-req
 - [Official workshop requirements](../docs/OFFICIAL_COMPETITION_REQUIREMENTS.md)
 - [Judge questions and answers](../docs/JUDGE_QUESTIONS.md)
 - [Organizer email draft](ORGANIZER_EMAIL.md)
+- [Codex Evidence Pack source](CareerPilot-AI-Codex-Evidence-Pack.md)
 
 The public repository URL, deployment URL, demo recording and authenticated submission form remain pending. Use the local demo and its synthetic labels for reviewer walkthroughs until those materials are available.
