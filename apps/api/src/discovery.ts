@@ -12,6 +12,10 @@ type Work = Run | Record<string, never>;
 const retry = { attempts: 3, backoff: { type: 'exponential', delay: 3000 }, removeOnComplete: 100, removeOnFail: 100 };
 const clockIntervalMs = 60_000;
 
+export function withdrawnListingKeys(existing: { listingKey: string | null; withdrawnAt: Date | null }[], present: Set<string>) {
+  return existing.filter(item => item.listingKey && !present.has(item.listingKey) && !item.withdrawnAt).map(item => item.listingKey as string);
+}
+
 export async function importBoard(
   db: Pick<Prisma.TransactionClient, 'job'>,
   input: { provider: 'greenhouse' | 'lever'; board: string; company: string },
