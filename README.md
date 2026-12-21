@@ -4,7 +4,7 @@ CareerPilot helps students and recent graduates collect jobs, review qualificati
 
 ## Start locally
 
-Use Node.js 24, npm, Docker Compose, and Poppler (`pdftotext`). On macOS, Poppler is available with `brew install poppler`. On Debian or Ubuntu, use `sudo apt-get install poppler-utils`.
+Use Node.js 22.12+ (Node 24 is also supported), npm, Docker Compose, and Poppler (`pdftotext`). On macOS, Poppler is available with `brew install poppler`. On Debian or Ubuntu, use `sudo apt-get install poppler-utils`.
 
 ```sh
 cp .env.example .env
@@ -14,6 +14,17 @@ npm run db:generate
 npm run db:migrate
 npm run dev
 ```
+
+The commands above are the zero-cost local release path. Docker provides PostgreSQL 16 and Redis; no hosted account or paid API is required for the synthetic demo. To enable local semantic ranking on Apple Silicon, install [Ollama](https://ollama.com), then run:
+
+```sh
+ollama serve
+ollama pull nomic-embed-text:latest
+export LOCAL_EMBEDDING_PROVIDER=ollama
+export OLLAMA_EMBEDDING_MODEL=nomic-embed-text:latest
+```
+
+The Ollama embedding is projected to CareerPilot's 384-dimensional pgvector schema and is reproducibly identified by the model tag in the stored embedding metadata. Local Ollama chat is intentionally not reported as verified OpenAI grounded tool calling; that workflow requires a configured OpenAI Responses API project.
 
 Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Explore a synthetic demo**. The API readiness endpoint is [port 4000](http://127.0.0.1:4000/api/health). The default Compose credentials are for local development. If default ports are busy, set `CAREERPILOT_POSTGRES_PORT` and `CAREERPILOT_REDIS_PORT` in `.env` and use those same ports in the database and Redis URLs.
 
@@ -31,5 +42,7 @@ Open [CareerPilot](http://localhost:5173). For a quick walkthrough, choose **Exp
 See [Demo guide](docs/DEMO_GUIDE.md) for the walkthrough, [Deployment](docs/DEPLOYMENT.md) for environment settings, [Testing](docs/TESTING.md) for results, and [Known limitations](docs/KNOWN_LIMITATIONS.md) for acceptance gaps.
 
 See [Master requirements audit](docs/MASTER_REQUIREMENTS_AUDIT.md) for acceptance status, the [actionable completion matrix](docs/ACTIONABLE_COMPLETION_MATRIX.md) for every incomplete row, and [Competition submission](docs/COMPETITION_SUBMISSION.md) for the organizer’s published requirements and unresolved submission checks.
+
+For a deterministic judge walkthrough, use [Final demo script](docs/FINAL_DEMO_SCRIPT.md). The release manifest and clean-checkout evidence are in [Final release](docs/FINAL_RELEASE.md). External credentials (OpenAI, Gmail, Calendar, and any hosted deployment) are optional for the local demo and are never committed; see [Deployment](docs/DEPLOYMENT.md) for the exact variables and consent requirements.
 
 For a judge walkthrough, start with the [three-minute demo](docs/DEMO_GUIDE.md) and the [provisional judging matrix](JUDGING_MATRIX.md). The [benchmark](docs/BENCHMARK.md) distinguishes synthetic regression evidence from user impact.
