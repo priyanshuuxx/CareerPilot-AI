@@ -22,6 +22,10 @@ model User {
   gmail        GmailConnection?
   gmailState   GmailState?
   contacts     RecruiterContact[]
+  emailThreads  EmailThread[]
+  notifications Notification[]
+  integrations  Integration[]
+  auditLogs     AuditLog[]
 }
 
 model Session {
@@ -121,6 +125,9 @@ model Application {
   notes String @default("")
   createdAt DateTime          @default(now())
   events    ApplicationEvent[]
+  emailThreadId String? @unique
+  emailThread EmailThread? @relation(fields: [emailThreadId], references: [id], onDelete: SetNull)
+  approvals Approval[]
 }
 
 model ApplicationEvent {
@@ -180,6 +187,84 @@ model GmailState {
   stateHash    String
   verifier     String
   expiresAt    DateTime
+}
+
+model EmailThread {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId  String?
+  mailbox     String?
+  subject     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  application Application?
+  messages    EmailMessage[]
+  @@unique([userId, externalId])
+  @@index([userId, updatedAt])
+}
+
+model EmailMessage {
+  id          String      @id @default(uuid())
+  threadId    String
+  thread      EmailThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  externalId  String?
+  direction   String
+  subject     String?
+  bodyPreview String?
+  category    String?
+  sentAt      DateTime?
+  metadata    Json
+  createdAt   DateTime    @default(now())
+  @@unique([threadId, externalId])
+  @@index([threadId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  @@index([userId, createdAt])
+}
+
+model Integration {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  String
+  status    String
+  metadata  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, provider])
+}
+
+model Approval {
+  id            String      @id @default(uuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  action        String
+  actor         String
+  detail        Json
+  createdAt     DateTime    @default(now())
+  @@index([applicationId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  detail    Json
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
 }
 
 model CompanyCheck {

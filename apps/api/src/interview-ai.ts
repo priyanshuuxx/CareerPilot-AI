@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { openAiResponse } from './openai-transport.js';
+import { hasPromptInjection } from './prompt-safety.js';
 
 const questions = z.object({
   questions: z.array(z.object({
@@ -36,6 +37,9 @@ export function aiAvailable() {
 }
 
 export async function generateInterview(job: { title: string }, evidence: string[]) {
+  if (hasPromptInjection([job.title, ...evidence])) {
+    throw Error('Listing evidence contains instruction-like text. Review it before requesting AI practice.');
+  }
   const response = await openAiResponse({
       model: process.env.OPENAI_MODEL,
       store: false,
