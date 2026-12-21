@@ -36,6 +36,15 @@ export function aiAvailable() {
   return Boolean(key && model && !placeholder.test(key) && !placeholder.test(model));
 }
 
+export function scoreInterviewAnswer(answer: string) {
+  const criteria = [
+    { name: 'Context', supported: /\b(project|team|class|internship|work|situation)\b/i.test(answer), suggestion: 'Name the project or situation.' },
+    { name: 'Own contribution', supported: /\bI\s+(?:built|tested|managed|designed|created|implemented|debugged|led|wrote)\b/i.test(answer), suggestion: 'Describe one action you personally took.' },
+    { name: 'Outcome or learning', supported: /\b(result|learned|reduced|improved|outcome|found|changed|measured)\b/i.test(answer), suggestion: 'Describe what you observed or learned.' },
+  ];
+  return { criteria, score: Math.round(criteria.filter(item => item.supported).length * 100 / criteria.length) };
+}
+
 export async function generateInterview(job: { title: string }, evidence: string[]) {
   if (hasPromptInjection([job.title, ...evidence])) {
     throw Error('Listing evidence contains instruction-like text. Review it before requesting AI practice.');

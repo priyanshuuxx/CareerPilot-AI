@@ -3,7 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { assess, explicitSkillTerms, skillPattern, type Candidate } from './assessment.js';
 import { checkCompany, companyDomain, listingRecruiters } from './company.js';
-import { aiAvailable } from './interview-ai.js';
+import { aiAvailable, scoreInterviewAnswer } from './interview-ai.js';
 import { estimateCost } from './openai-transport.js';
 import { aiTasks, runGroundedAi } from './grounded-ai.js';
 import { learningRoadmap, marketSignals, simulationStatus } from './impact.js';
@@ -236,14 +236,10 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
   router.post('/jobs/:id/practice-feedback', wrap(async (req, res) => {
     const job = await getJob(req, res);
     const { answer } = z.object({ answer: z.string().trim().min(15).max(2500) }).parse(req.body);
-    const criteria = [
-      { name: 'Context', supported: /\b(project|team|class|internship|work)\b/i.test(answer), suggestion: 'Name the project or situation.' },
-      { name: 'Own contribution', supported: /\bI\s+(?:built|tested|managed|designed|created|implemented|debugged|led|wrote)\b/i.test(answer), suggestion: 'Describe one action you personally took.' },
-      { name: 'Outcome or learning', supported: /\b(result|learned|reduced|improved|outcome|found|changed)\b/i.test(answer), suggestion: 'Describe what you observed or learned.' },
-    ];
+    const { criteria, score } = scoreInterviewAnswer(answer);
     await db.decisionEvent.create({ data: { jobId: job.id, step: 'mock_interview', outcome: 'feedback_ready',
-      detail: { criteria, words: answer.split(/\s+/).length } } });
-    res.json({ criteria, limitation: 'This local checklist identifies cues in the answer. It does not assess ability or hiring probability.' });
+      detail: { criteria, score, words: answer.split(/\s+/).length } } });
+    res.json({ criteria, score, limitation: 'This local score measures answer-structure cues. It does not assess ability or hiring probability.' });
   }));
 
   router.get('/resumes/:id/profile-suggestions', wrap(async (req, res) => {
