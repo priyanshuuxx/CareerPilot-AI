@@ -43,6 +43,8 @@ it.skipIf(!databaseUrl || !redisUrl)('retries failed ingestion and persists sche
     await job.waitUntilFinished(events, 6000);
     expect(fetches).toBe(2);
     await expect(db.discoveryRun.findUnique({ where: { id: 'test-run' } })).resolves.toMatchObject({ status: 'completed', imported: 1, prepared: 1 });
+    const execution = await db.agentExecution.findFirstOrThrow({ where: { userId: user.id, action: 'import_board' }, orderBy: { startedAt: 'desc' } });
+    expect(execution.metadata).toMatchObject({ toolTrace: [{ tool: 'fetch_authorized_board', outputCount: 1 }] });
     const stale = await discovery.queue.add('import', data, { jobId: 'stale' });
     await stale.waitUntilFinished(events, 6000);
     expect(fetches).toBe(2);

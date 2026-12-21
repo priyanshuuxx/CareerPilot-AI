@@ -264,8 +264,14 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
     const single = input.answer ? scoreInterviewAnswer(input.answer) : undefined;
     const criteria = mock ? mock.answers.flatMap(item => item.criteria) : single!.criteria;
     const score = mock?.score ?? single!.score;
+    const account = owner(res);
+    const started = Date.now();
+    const execution = await claimAgentExecution(db, account.id, 'interview', 'practice_feedback', { jobId: job.id, source: 'deterministic' });
+    if (!execution) return res.status(409).json({ error: 'The interview agent is already running for your workspace' });
     await db.decisionEvent.create({ data: { jobId: job.id, step: 'mock_interview', outcome: 'feedback_ready',
       detail: { criteria, score, questionCount: input.answers?.length ?? 1, words: input.answers?.join(' ').split(/\s+/).length ?? input.answer!.split(/\s+/).length } } });
+    await db.agentExecution.update({ where: { id: execution.id }, data: { status: 'completed', finishedAt: new Date(), durationMs: Date.now() - started,
+      metadata: { jobId: job.id, source: 'deterministic', toolTrace: [{ tool: 'score_interview_answer', input: { questionCount: input.answers?.length ?? 1 }, outputIds: [job.id], outputCount: 1, durationMs: Date.now() - started }] } as Prisma.InputJsonValue } });
     res.json({ criteria, score, questionCount: input.answers?.length ?? 1, limitation: 'This local score measures answer-structure cues. It does not assess ability or hiring probability.' });
   }));
 

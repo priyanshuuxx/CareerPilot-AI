@@ -4,6 +4,7 @@ import { digest } from './auth.js';
 import { listingIdentity, opportunityIdentity } from './job-identity.js';
 import { getBoard } from './sources.js';
 import { prepareDraft } from './quality.js';
+import type { ToolTraceEntry } from './agent-runtime.js';
 import { nextDiscovery } from './scheduling.js';
 import type { Candidate } from './assessment.js';
 
@@ -95,10 +96,12 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
     });
     const execution = await db.agentExecution.create({ data: {
       userId: schedule.userId, agent: 'discovery', action: 'import_board', status: 'running',
-      metadata: { scheduleId: schedule.id, runId: id, provider: schedule.provider, board: schedule.board },
+      metadata: { scheduleId: schedule.id, runId: id, provider: schedule.provider, board: schedule.board, toolTrace: [] },
     } });
+    let toolTrace: ToolTraceEntry[] = [];
     const finishExecution = async (status: string, error?: string) => db.agentExecution.update({
-      where: { id: execution.id }, data: { status, error, finishedAt: new Date(), durationMs: Date.now() - execution.startedAt.getTime() },
+      where: { id: execution.id }, data: { status, error, finishedAt: new Date(), durationMs: Date.now() - execution.startedAt.getTime(),
+        metadata: { scheduleId: schedule.id, runId: id, provider: schedule.provider, board: schedule.board, toolTrace } as Prisma.InputJsonValue },
     });
     const controller = new AbortController();
     activeControllers.set(id, controller);
@@ -123,6 +126,8 @@ export async function startDiscovery(db: PrismaClient, redisUrl: string, fetchJo
           }
         }
         const result = await importBoard(tx, { ...schedule, provider }, schedule.userId, async () => candidates);
+        toolTrace = [{ tool: 'fetch_authorized_board', input: { provider, board: schedule.board },
+          outputIds: result.jobs.map(job => job.id), outputCount: result.jobs.length, durationMs: Date.now() - execution.startedAt.getTime() }];
         let prepared = 0;
         if (current.prepareDrafts) {
           const profile = await tx.profile.findUnique({ where: { userId: schedule.userId } });
