@@ -167,14 +167,16 @@ export function assess(profile: Candidate, job: Vacancy) {
   ];
   const points = breakdown.reduce((sum, row) => sum + row.points, 0);
   const failed = checks.some(check => check.result === 'fail');
+  const missingSkills = requiredSkills.filter(item => !matchedRequirements.includes(item));
+  const confirmedEligible = !failed && checks.length > 0 && checks.every(check => check.result === 'pass') && missingSkills.length === 0 && points >= 70;
   return {
     score: failed ? 0 : points,
-    classification: failed ? 'ineligible' : skills.length || checks.some(check => check.result === 'pass') ? 'potentially_eligible' : 'insufficient_information',
+    classification: failed ? 'ineligible' : confirmedEligible ? 'eligible' : skills.length || checks.some(check => check.result === 'pass') ? 'potentially_eligible' : 'insufficient_information',
     skills,
     checks,
     breakdown,
     compensation: { status: payDecision, listing: postedPay ?? null, preference: minimum ?? null },
-    missingSkills: requiredSkills.filter(item => !matchedRequirements.includes(item)),
+    missingSkills,
     explanations: [...checks.map(check => check.explanation),
       ...skills.map(item => `${item.skill} appears in a qualifications clause.`),
       location ? 'Location matches a stated preference.' : 'Location preference match is unconfirmed.',
