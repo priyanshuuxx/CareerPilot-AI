@@ -63,6 +63,29 @@ it('preserves dotted skill names, handles experience ranges, and retains a disti
   expect(assess(profile, { ...job, description: 'No registration fee is charged, but a processing fee is required.' }).risk).toMatchObject({ blocked: true });
 });
 
+it('checks mandatory degree evidence and accepts a stated degree alternative', () => {
+  const listing = { ...job, description: 'Required degree: B.Tech or B.E. in Computer Science.' };
+  expect(assess({ ...candidate, degree: 'B.E. Computer Engineering' }, listing).checks)
+    .toContainEqual(expect.objectContaining({ result: 'pass' }));
+  expect(assess({ ...candidate, degree: 'BBA' }, listing).checks)
+    .toContainEqual(expect.objectContaining({ result: 'fail' }));
+  expect(assess({ ...candidate }, listing).checks)
+    .toContainEqual(expect.objectContaining({ result: 'unknown' }));
+});
+
+it('keeps equivalence language reviewable instead of rejecting an unverified substitute', () => {
+  const listing = { ...job, description: "Bachelor's degree or equivalent experience required." };
+  expect(assess({ ...candidate, degree: 'Diploma' }, listing).checks)
+    .toContainEqual(expect.objectContaining({ result: 'unknown' }));
+});
+
+it('evaluates mandatory graduation-year alternatives and ranges against the candidate year', () => {
+  expect(assess({ ...candidate, graduationYear: 2026 }, { ...job, description: 'Only graduation year 2025 or 2026 is eligible.' }).checks)
+    .toContainEqual(expect.objectContaining({ result: 'pass' }));
+  expect(assess({ ...candidate, graduationYear: 2024 }, { ...job, description: 'Only graduation years 2025-2026 are eligible.' }).checks)
+    .toContainEqual(expect.objectContaining({ result: 'fail' }));
+});
+
 it('keeps a usable provider listing when optional dates are malformed', async () => {
   const data = await getBoard({ provider: 'greenhouse', board: 'test', company: 'Test' }, async () => Response.json({ jobs: [
     { id: 1, title: 'Software Engineer', absolute_url: 'https://example.test/job', first_published: 'not a date', updated_at: '2026-12-20T15:00:00Z' },

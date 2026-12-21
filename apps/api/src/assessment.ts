@@ -41,6 +41,20 @@ export function explicitSkillTerms(description: string, includePreferred = false
   }))];
 }
 
+function normalizedDegree(value: string) {
+  return value.toLowerCase().replace(/[.\-]/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/bachelor(?:'s)?\s+of\s+technology/g, 'btech')
+    .replace(/bachelor(?:'s)?\s+of\s+engineering/g, 'be')
+    .replace(/bachelor(?:'s)?\s+of\s+science/g, 'bsc')
+    .replace(/master(?:'s)?\s+of\s+technology/g, 'mtech')
+    .replace(/master(?:'s)?\s+of\s+science/g, 'msc');
+}
+
+function degreeTerms(evidence: string) {
+  const terms = evidence.match(/\b(?:b\s*\.\s*tech|btech|b\s*\.\s*e\.?|b\s*\.\s*sc|bsc|m\s*\.\s*tech|mtech|m\s*\.\s*sc|msc|bachelor(?:'s)?(?:\s+degree)?|master(?:'s)?(?:\s+degree)?)\b/gi) ?? [];
+  return [...new Set(terms.map(normalizedDegree))];
+}
+
 function applicationDeadline(clauses: string[]) {
   const dates = clauses.flatMap(evidence => {
     const match = evidence.match(/\b(?:(original|extended|updated|revised|new)\s+)?(?:applications? close|application deadline)\s*:\s*(\d{4}-\d{2}-\d{2})\b/i);
@@ -92,6 +106,16 @@ export function assess(profile: Candidate, job: Vacancy) {
       checks.push({ evidence, explanation: `Class ${level} minimum ${minimum}%. Candidate result ${value ?? 'unprovided'}.`,
         result: value === undefined ? 'unknown' : value >= minimum ? 'pass' : 'fail' });
     }
+    const degree = degreeTerms(evidence);
+    if (degree.length && /\b(?:degree|qualification|graduate|education)\b/i.test(evidence)
+      && /\b(?:required|mandatory|must have|minimum)\b/i.test(evidence)) {
+      const candidateDegree = profile.degree ? normalizedDegree(profile.degree) : undefined;
+      const equivalent = /\b(?:or|and) equivalent\b/i.test(evidence);
+      const matches = candidateDegree && degree.some(term => candidateDegree.includes(term) || term.includes(candidateDegree));
+      checks.push({ evidence,
+        explanation: `Required degree ${degree.join(' or ')}. Candidate degree ${profile.degree ?? 'unprovided'}.`,
+        result: candidateDegree === undefined || (!matches && equivalent) ? 'unknown' : matches ? 'pass' : 'fail' });
+    }
     const years = evidence.match(/\b(?:(minimum of|minimum|at least|requires|up to|at most)\s+)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?)|\+)?\s+years? (?:of )?(?:professional |work )?experience(?:\s+required)?/i);
     if (years && (/\brequired\b/i.test(evidence) || /^(?:minimum|at least|requires)/i.test(years[1] ?? ''))) {
       const minimum = Number(years[2]);
@@ -100,10 +124,16 @@ export function assess(profile: Candidate, job: Vacancy) {
         `Required experience ${minimum} years. Candidate experience ${profile.experienceYears ?? 'unprovided'}.`,
         result: ambiguous || profile.experienceYears === undefined ? 'unknown' : profile.experienceYears >= minimum ? 'pass' : 'fail' });
     }
-    const batch = evidence.match(/\b(?:only\s+(?:the\s+)?)?(?:class of|batch of|graduation year)\s*[:=]?\s*(20\d\d)\b/i);
-    if (batch && /\b(?:only|required|mandatory)\b/i.test(evidence) && !/\b20\d\d\s*(?:[-–,/]|to|or|and)\s*20\d\d\b/i.test(evidence)) {
-      checks.push({ evidence, explanation: `Required graduation year ${batch[1]}. Candidate year ${profile.graduationYear ?? 'unprovided'}.`,
-        result: profile.graduationYear === undefined ? 'unknown' : profile.graduationYear === Number(batch[1]) ? 'pass' : 'fail' });
+    const batchYears = [...evidence.matchAll(/\b20\d\d\b/g)].map(match => Number(match[0]));
+    if (batchYears.length && /\b(?:class of|batch of|graduation years?)\b/i.test(evidence)
+      && /\b(?:only|required|mandatory)\b/i.test(evidence)) {
+      const alternatives = batchYears.filter((year, index) => batchYears.indexOf(year) === index);
+      const range = /\b20\d\d\s*[-–]\s*20\d\d\b/.test(evidence);
+      const accepted = range && alternatives.length >= 2
+        ? profile.graduationYear !== undefined && profile.graduationYear >= Math.min(...alternatives) && profile.graduationYear <= Math.max(...alternatives)
+        : profile.graduationYear !== undefined && alternatives.includes(profile.graduationYear);
+      checks.push({ evidence, explanation: `Required graduation year${alternatives.length > 1 ? 's' : ''} ${alternatives.join(', ')}. Candidate year ${profile.graduationYear ?? 'unprovided'}.`,
+        result: profile.graduationYear === undefined ? 'unknown' : accepted ? 'pass' : 'fail' });
     }
   }
 
