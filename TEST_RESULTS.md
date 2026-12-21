@@ -1,5 +1,9 @@
 # Test results
 
+## Frozen release verification (2026-12-20)
+
+`git archive` of the release candidate was extracted to a clean temporary directory. After `npm ci --ignore-scripts` and `npm run db:generate`, fresh `npm run typecheck` and `npm run build` both passed. The initial typecheck before Prisma generation failed only because a clean checkout has no generated Prisma client; the documented `db:generate` step resolved that expected setup condition.
+
 See [detailed coverage and environment](docs/TESTING.md), the [interaction audit](docs/INTERACTION_AUDIT.md), and the [benchmark procedure](docs/BENCHMARK.md).
 
 ## Latest release checks
