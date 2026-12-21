@@ -15,7 +15,7 @@ describe('permission-safe named board adapters', () => {
   it('propagates cancellation to provider fetches', async () => {
     const controller = new AbortController();
     controller.abort();
-    const fetcher = async (_url: string, init?: RequestInit) => {
+    const fetcher: typeof fetch = async (_url, init) => {
       expect(init?.signal?.aborted).toBe(true);
       throw new DOMException('Aborted', 'AbortError');
     };
