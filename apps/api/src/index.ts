@@ -12,6 +12,7 @@ import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
 import { semanticResumeMatch, workspaceFeatures } from './workspace-features.js';
 import { companyRisk, listingVerificationState } from './company.js';
+import { lifecycleStatus } from './lifecycle.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
@@ -718,9 +719,12 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     } });
     return res.json({ ...generated, source: 'openai' });
   }));
-  app.get('/api/applications', wrap(async (_req, res) => res.json(await db.application.findMany({
-    where: { job: { userId: owner(res).id } }, orderBy: { createdAt: 'desc' }, include: { job: true, events: { orderBy: { createdAt: 'asc' } } },
-  }))));
+  app.get('/api/applications', wrap(async (_req, res) => {
+    const applications = await db.application.findMany({
+      where: { job: { userId: owner(res).id } }, orderBy: { createdAt: 'desc' }, include: { job: true, events: { orderBy: { createdAt: 'asc' } } },
+    });
+    return res.json(applications.map(application => ({ ...application, lifecycleStatus: lifecycleStatus({ application }) })));
+  }));
   app.post('/api/applications', wrap(async (req, res) => {
     const { jobId, formAnswers } = z.object({
       jobId: z.string().uuid(),
