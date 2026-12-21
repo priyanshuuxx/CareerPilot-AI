@@ -10,13 +10,14 @@ import { estimateCost } from './openai-transport.js';
 import { runtimeConfig } from './runtime-config.js';
 import { listingIdentity } from './job-identity.js';
 import { parseListingCsv } from './tabular-import.js';
-import { workspaceFeatures } from './workspace-features.js';
+import { semanticResumeMatch, workspaceFeatures } from './workspace-features.js';
 import { companyRisk } from './company.js';
 import { prepareDraft, qualityReview } from './quality.js';
 import { scheduling, nextDiscovery } from './scheduling.js';
 import { assess, explicitSkillTerms, skillPattern } from './assessment.js';
 import { aiAvailable, generateInterview } from './interview-ai.js';
 import { boardInput, normalizeManualBoardListing } from './sources.js';
+import { purgeExpiredAuditLogs } from './retention.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
 import {
@@ -92,6 +93,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     return next();
   });
   app.use(express.json({ limit: '3mb' }));
+  // Retention is idempotent and bounded; production deployments should also invoke this from a scheduler.
+  void purgeExpiredAuditLogs(db).catch(() => {});
 
   const authAttempts = new Map<string, { count: number; until: number }>();
   const limitAuth: RequestHandler = (req, res, next) => {
@@ -220,6 +223,21 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   const userJob = (res: Response, id: string) => db.job.findFirstOrThrow({ where: { id, userId: owner(res).id } });
 
   app.get('/api/session', (_req, res) => res.json({ demo: owner(res).demo, automation: Boolean(discovery), ai: !owner(res).demo && aiAvailable() }));
+  app.get('/api/automation-policy', wrap(async (_req, res) => {
+    const policy = await db.automationPolicy.upsert({ where: { userId: owner(res).id }, create: { userId: owner(res).id }, update: {} });
+    return res.json(policy);
+  }));
+  app.patch('/api/automation-policy', limitAuth, wrap(async (req, res) => {
+    const input = z.object({
+      autoApprove: z.boolean().optional(),
+      allowedChannels: z.array(z.enum(['gmail', 'browser_handoff', 'simulation'])).max(5).optional(),
+      maxDailySends: z.number().int().min(1).max(100).optional(),
+      requireVerifiedDelivery: z.boolean().optional(),
+    }).strict().parse(req.body);
+    const policy = await db.automationPolicy.upsert({ where: { userId: owner(res).id }, create: { userId: owner(res).id, ...input }, update: input });
+    await db.auditLog.create({ data: { userId: owner(res).id, action: 'automation_policy.updated', entity: 'automation_policy', entityId: owner(res).id, detail: input } });
+    return res.json(policy);
+  }));
   app.get('/api/notifications', wrap(async (_req, res) => res.json(await db.notification.findMany({
     where: { userId: owner(res).id }, orderBy: { createdAt: 'desc' }, take: 50,
   }))));
@@ -325,6 +343,9 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     ]);
     if (draft.status !== 'approved') return res.status(409).json({ error: 'Only an approved draft can be sent' });
     const contact = await db.recruiterContact.findFirst({ where: { userId: id, company: draft.job.company, email: recipient.toLowerCase(), source: 'listing_text' } });
+    const policy = await db.automationPolicy.findUnique({ where: { userId: id } });
+    const allowedChannels = Array.isArray(policy?.allowedChannels) ? policy.allowedChannels : [];
+    if (policy && allowedChannels.length > 0 && !allowedChannels.includes('gmail')) return res.status(403).json({ error: 'Gmail is not enabled by the automation policy' });
     const review = qualityReview(candidate, draft.job, draft, recipient, Boolean(contact), Boolean(resume));
     await db.decisionEvent.create({ data: { jobId: draft.jobId, step: 'gmail_quality_guardian',
       outcome: review.blocked ? 'blocked' : 'reviewed', detail: { checks: review.checks } } });
@@ -334,14 +355,17 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     if (!token) return res.status(502).json({ error: 'Reconnect Gmail. The draft remains approved.' });
     const midnight = new Date();
     midnight.setUTCHours(0, 0, 0, 0);
-    const maxDaily = z.coerce.number().int().min(1).max(50).parse(process.env.GMAIL_DAILY_LIMIT ?? 5);
+    const configuredLimit = z.coerce.number().int().min(1).max(50).parse(process.env.GMAIL_DAILY_LIMIT ?? 5);
+    const maxDaily = Math.min(configuredLimit, policy?.maxDailySends ?? configuredLimit);
     const claim = await db.$transaction(async tx => {
       const attempts = await tx.application.count({ where: { job: { userId: id }, sentAt: { gte: midnight } } });
       if (attempts >= Math.min(maxDaily, candidate.dailyLimit ?? maxDaily)) return false;
       await tx.application.update({
         where: { id: draft.id, status: 'approved' },
         data: { status: 'sending', recipient, sentAt: new Date(), gmailMailbox: connection.mailbox,
-          attachmentName: resume?.filename, resumeId: resume?.id, channel: 'gmail', matchScore: review.report.score, events: { create: { status: 'sending' } } },
+          attachmentName: resume?.filename, resumeId: resume?.id, channel: 'gmail', matchScore: review.report.score,
+          actionEvidence: { authorization: 'candidate_approved', policyId: policy?.userId ?? null, mailbox: connection.mailbox },
+          events: { create: { status: 'sending', note: 'Gmail send authorized by candidate approval' } } },
       });
       return true;
     }, { isolationLevel: 'Serializable' });
@@ -465,11 +489,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
       db.resume.findFirstOrThrow({ where: { id: String(req.params.id), userId: owner(res).id } }),
       userJob(res, jobId),
     ]);
-    const terms = explicitSkillTerms(job.description, true).slice(0, 25);
-    res.json({ matches: terms.map(term => {
-      const line = resume.text.split('\n').find(text => skillPattern(term).test(text));
-      return { term, evidence: line?.trim().slice(0, 200) };
-    }) });
+    res.json({ matches: semanticResumeMatch(resume.text, job.description) });
   }));
   app.delete('/api/resumes/:id', wrap(async (req, res) => {
     await db.resume.delete({ where: { id: String(req.params.id), userId: owner(res).id } });
@@ -666,7 +686,10 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     where: { job: { userId: owner(res).id } }, orderBy: { createdAt: 'desc' }, include: { job: true, events: { orderBy: { createdAt: 'asc' } } },
   }))));
   app.post('/api/applications', wrap(async (req, res) => {
-    const { jobId } = z.object({ jobId: z.string().uuid() }).parse(req.body);
+    const { jobId, formAnswers } = z.object({
+      jobId: z.string().uuid(),
+      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}),
+    }).parse(req.body);
     const [job, candidate] = await Promise.all([userJob(res, jobId), userProfile(owner(res).id)]);
     const { subject, body, report } = prepareDraft(candidate, job);
     if (report.risk.blocked || report.classification === 'ineligible') {
@@ -674,22 +697,26 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
         detail: { classification: report.classification, risk: report.risk } } });
       return res.status(422).json({ error: 'Application blocked by a risk or eligibility rule' });
     }
+    const policy = await db.automationPolicy.findUnique({ where: { userId: owner(res).id } });
+    const autoApproved = Boolean(policy?.autoApprove && (policy.allowedChannels as string[]).some(channel => channel === 'gmail' || channel === 'browser_handoff'));
+    const initialStatus = autoApproved ? 'approved' : 'awaiting_approval';
     const item = await db.$transaction(async tx => {
-      const created = await tx.application.create({ data: { jobId, subject, body, matchScore: report.score, events: { create: { status: 'awaiting_approval' } } } });
-      await tx.decisionEvent.create({ data: { jobId, step: 'draft_preparation', outcome: 'awaiting_approval',
+      const created = await tx.application.create({ data: { jobId, subject, body, formAnswers, matchScore: report.score, policyDecision: { autoApproved, policyId: policy?.userId ?? null }, events: { create: { status: initialStatus } }, ...(autoApproved ? { approvals: { create: { action: 'auto_approve', actor: 'automation_policy', detail: { reason: 'Candidate-configured policy', channel: policy?.allowedChannels } } } } : {}) } });
+      await tx.decisionEvent.create({ data: { jobId, step: 'draft_preparation', outcome: initialStatus,
         detail: { score: report.score, channel: job.url ? 'browser_handoff_or_email' : 'email' } } });
       return created;
     });
     return res.status(201).json(item);
   }));
   app.patch('/api/applications/:id/draft', wrap(async (req, res) => {
-    const { subject, body } = z.object({
+    const { subject, body, formAnswers } = z.object({
       subject: z.string().trim().min(1).max(250).regex(/^[^\r\n]+$/),
       body: z.string().trim().min(1).max(12000),
+      formAnswers: z.record(z.string().trim().min(1).max(500), z.string().max(4000)).default({}),
     }).parse(req.body);
     const result = await db.application.updateMany({
       where: { id: String(req.params.id), job: { userId: owner(res).id }, status: 'awaiting_approval' },
-      data: { subject, body },
+      data: { subject, body, formAnswers },
     });
     if (!result.count) return res.status(404).json({ error: 'Editable draft not found' });
     return res.status(204).end();
@@ -708,7 +735,7 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     }
     const result = await db.application.update({
       where: { id: item.id, status: item.status },
-      data: { status, events: { create: { status } }, approvals: { create: { action, actor: account.demo ? 'synthetic_candidate' : 'candidate', detail: { previous: item.status, next: status } } } },
+      data: { status, actionEvidence: { authorization: account.demo ? 'synthetic_candidate' : 'candidate', action, timestamp: new Date().toISOString() }, events: { create: { status, note: `Authorized transition: ${action}` } }, approvals: { create: { action, actor: account.demo ? 'synthetic_candidate' : 'candidate', detail: { previous: item.status, next: status } } } },
     });
     return res.json(result);
   }));
