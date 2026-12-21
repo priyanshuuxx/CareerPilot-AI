@@ -1,5 +1,5 @@
 import { Activity, EmailWorkspace, CareerGraph, Impact, CompanyIntelligence, ListingTools, PracticeAnswer, Recruiters, ResumeProfileImport, ResumeStudio, TrackerBoard, TrackingTools, lifecycleStatuses, submittedStatuses } from './workspace-tools';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BriefcaseBusiness, LayoutDashboard, Search, Send, Settings, Plus, Sparkles, FileText, LogOut, Clock3, Mail, Bookmark, ChartNoAxesCombined, Network, ShieldCheck, Users, ScrollText, UserRound, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 type Job = { id: string; title: string; company: string; location: string; description: string; url?: string; source: string; sourcePostedAt?: string; sourceUpdatedAt?: string; saved: boolean };
@@ -59,6 +59,7 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 export default function App() {
   const [session, setSession] = useState<{ demo: boolean; ai?: boolean; automation?: boolean } | null>();
   const [page, updatePage] = useState<Page>(pageFromLocation);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [sidebar, setSidebar] = useState(() => localStorage.getItem('careerpilot-sidebar') === 'compact');
   function setPage(next: Page) {
     const target = `#${pageHash(next)}`;
@@ -70,6 +71,7 @@ export default function App() {
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
+  useEffect(() => { headingRef.current?.focus(); }, [page]);
   useEffect(() => { localStorage.setItem('careerpilot-sidebar', sidebar ? 'compact' : 'expanded'); }, [sidebar]);
 
   const [profile, setProfile] = useState<Profile>();
@@ -421,7 +423,7 @@ export default function App() {
       }}>
         {pages.map(([name]) => <option key={name} value={name}>{name}</option>)}
       </select></label>
-      <header><h1>{page}</h1><div className="headerRight">{session.demo && <span className="badge amber">Synthetic demo</span>}<button className="primary" onClick={openImport}><Plus size={16} /> Import a job</button></div></header>
+      <header><h1 ref={headingRef} tabIndex={-1}>{page}</h1><div className="headerRight">{session.demo && <span className="badge amber">Synthetic demo</span>}<button className="primary" onClick={openImport}><Plus size={16} /> Import a job</button></div></header>
       {messages}
       {page === 'Overview' && <>
         {session.demo && <section className="demo-route" aria-label="Guided demo">
