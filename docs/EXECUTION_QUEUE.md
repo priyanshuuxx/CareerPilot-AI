@@ -1,6 +1,6 @@
 # Executable completion queue
 
-Generated from the master audit at checkpoint `707201f`; the audit now reconciles to 132 rows: 96 verified, 29 partial, 2 missing and 5 externally blocked. Every unfinished row has an explicit owner batch, acceptance source and current status. Rows are removed only after a fresh acceptance run updates the master audit.
+Generated from the master audit at checkpoint `a0427c2`; the audit now reconciles to 132 rows: 97 verified, 28 partial, 2 missing and 5 externally blocked. Every unfinished row has an explicit owner batch, acceptance source and current status. Rows are removed only after a fresh acceptance run updates the master audit.
 
 | Batch | Requirement IDs | Ownership | Acceptance |
 | --- | --- | --- | --- |

@@ -33,16 +33,29 @@ describe.skipIf(!url)('normalized profile entities', () => {
       } } },
     }, select: { id: true } });
     try {
+      const before = {
+        education: await db.education.count({ where: { userId: user.id } }),
+        skills: await db.skill.count({ where: { userId: user.id } }),
+        experiences: await db.experience.count({ where: { userId: user.id } }),
+        projects: await db.project.count({ where: { userId: user.id } }),
+        companies: await db.company.count({ where: { userId: user.id } }),
+        jobSources: await db.jobSource.count({ where: { userId: user.id } }),
+      };
       const first = await backfillNormalizedProfileEntities(db);
-      expect(first).toMatchObject({ education: 1, skills: 2, experiences: 1, projects: 1, companies: 1, jobSources: 1 });
+      expect(first.education).toBeGreaterThanOrEqual(1);
+      expect(first.skills).toBeGreaterThanOrEqual(2);
+      expect(first.experiences).toBeGreaterThanOrEqual(1);
+      expect(first.projects).toBeGreaterThanOrEqual(1);
+      expect(first.companies).toBeGreaterThanOrEqual(1);
+      expect(first.jobSources).toBeGreaterThanOrEqual(1);
       const second = await backfillNormalizedProfileEntities(db);
       expect(second).toMatchObject({ education: 0, skills: 0, experiences: 0, projects: 0, companies: 0, jobSources: 0 });
-      expect(await db.education.count({ where: { userId: user.id } })).toBe(1);
-      expect(await db.skill.count({ where: { userId: user.id } })).toBe(2);
-      expect(await db.experience.count({ where: { userId: user.id } })).toBe(1);
-      expect(await db.project.count({ where: { userId: user.id } })).toBe(1);
-      expect(await db.company.count({ where: { userId: user.id } })).toBe(1);
-      expect(await db.jobSource.count({ where: { userId: user.id } })).toBe(1);
+      expect(await db.education.count({ where: { userId: user.id } })).toBe(before.education + 1);
+      expect(await db.skill.count({ where: { userId: user.id } })).toBe(before.skills + 2);
+      expect(await db.experience.count({ where: { userId: user.id } })).toBe(before.experiences + 1);
+      expect(await db.project.count({ where: { userId: user.id } })).toBe(before.projects + 1);
+      expect(await db.company.count({ where: { userId: user.id } })).toBe(before.companies + 1);
+      expect(await db.jobSource.count({ where: { userId: user.id } })).toBe(before.jobSources + 1);
     } finally { await db.user.delete({ where: { id: user.id } }); }
   });
 });

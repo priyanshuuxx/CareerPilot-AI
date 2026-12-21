@@ -25,6 +25,7 @@ export async function backfillNormalizedProfileEntities(db: DbClient): Promise<{
   const counters = { profiles: 0, education: 0, skills: 0, experiences: 0, projects: 0, companies: 0, jobSources: 0 };
   const profiles = await db.profile.findMany({ select: { userId: true, data: true } });
   for (const profile of profiles) {
+    try {
     const data = (profile.data && typeof profile.data === 'object' ? profile.data : {}) as LegacyProfile;
     counters.profiles += 1;
     const degree = text(data.degree);
@@ -64,6 +65,12 @@ export async function backfillNormalizedProfileEntities(db: DbClient): Promise<{
       if (!provider || !board) continue;
       const existing = await db.jobSource.findUnique({ where: { userId_provider_board: { userId: profile.userId, provider, board } } });
       if (!existing) { await db.jobSource.create({ data: { userId: profile.userId, provider, board, feedUrl: text(item.feedUrl), authorized: item.authorized === true } }); counters.jobSources += 1; }
+    }
+    } catch (error) {
+      // A profile may be deleted concurrently during shutdown or test teardown.
+      // Treat that race as a no-op rather than leaving startup in a failed state.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') continue;
+      throw error;
     }
   }
   return counters;

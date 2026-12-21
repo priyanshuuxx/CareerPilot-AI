@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 96 verified · 0 implemented but unverified · 29 partial · 2 missing · 5 externally blocked.**
+**132 requirements · 97 verified · 0 implemented but unverified · 28 partial · 2 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -19,7 +19,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-009 | Technology | pgvector semantic matching | Missing | docker-compose.yml | Image supports extension, similarity queries absent |
 | CP-010 | Technology | Dockerfile and Compose reproducibility | Implemented and verified | Dockerfile; docker-compose.yml; .github/workflows/ci.yml; scripts/container-smoke.mjs | Linux ARM64 image built with a digest-matched base mirror. Fresh migrations, empty schema diff, health, secure cookie, restart and Redis availability passed. |
 | CP-011 | Technology | Configurable OpenAI and structured outputs | Blocked by external dependency | apps/api/src/grounded-ai.ts; apps/api/src/interview-ai.ts | Structured contracts tested. Live Responses API calls require an authorized key and model with billing or approved quota. |
-| CP-012 | Technology | Tool calling and retrieval-augmented generation | Partially implemented | apps/api/src/workspace-features.ts | Retrieves local evidence and feeds it to models, tool calling absent |
+| CP-012 | Technology | Tool calling and retrieval-augmented generation | Implemented and verified | apps/api/src/safe-tool-runtime.ts; apps/api/src/grounded-ai.ts; apps/api/src/safe-tool-runtime.test.ts | Typed allowlisted evidence-retrieval tool validates arguments, rejects prompt-injection text, enforces a timeout and returns replayable traces; grounded AI invokes it before model generation. Targeted runtime tests pass 6/6 and full service regression remains green. |
 | CP-013 | Technology | Playwright authorized browser workflow | Partially implemented | scripts/assist-application.mjs; scripts/assist-form.mjs; tests/e2e/handoff.spec.ts | Loopback form only, no real third-party site authorized |
 | CP-014 | Technology | Gmail OAuth API | Blocked by external dependency | apps/api/src/gmail.ts; apps/api/src/index.ts | Contract tests passed. Live Gmail requires app credentials, an authorized mailbox and an explicitly authorized test send. |
 | CP-015 | Technology | Google Calendar API | Partially implemented | apps/api/src/index.ts; apps/api/src/calendar.test.ts | Owner-scoped RFC calendar export covers scheduled interviews locally. Live Google Calendar OAuth create/update remains externally blocked. |
