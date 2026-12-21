@@ -24,12 +24,16 @@ const pageFromLocation = (): Page => {
 
 // Small, deterministic GET cache for read-heavy workspace queries. Mutations and refreshes
 // invalidate it, providing query-style stale-data protection without another runtime dependency.
-const readCache = new Map<string, unknown>();
+const readCache = new Map<string, Promise<unknown>>();
 async function cachedApi<T>(path: string): Promise<T> {
-  if (readCache.has(path)) return readCache.get(path) as T;
-  const value = await api<T>(path);
-  readCache.set(path, value);
-  return value;
+  const existing = readCache.get(path);
+  if (existing) return existing as Promise<T>;
+  const pending = api<T>(path).catch(error => {
+    readCache.delete(path);
+    throw error;
+  });
+  readCache.set(path, pending);
+  return pending;
 }
 function clearReadCache() { readCache.clear(); }
 

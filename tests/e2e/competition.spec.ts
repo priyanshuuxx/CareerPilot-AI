@@ -211,3 +211,20 @@ test('workspace controls persist across reloads and show honest empty states', a
     await expect(page.getByRole('heading', { name: 'Sign in to CareerPilot' })).toBeVisible();
   } finally { await page.request.delete('/api/account', { headers: { Origin: 'http://localhost:4100' } }); }
 });
+
+test('deep links, lifecycle filters, and accessible empty states remain usable', async ({ page }) => {
+  await page.goto('/?page=Saved%20jobs');
+  await page.getByRole('button', { name: 'Explore a synthetic demo' }).click();
+  await expect(page.getByRole('heading', { name: 'Saved jobs', exact: true })).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'Applications', exact: true }).click();
+  const statuses = await page.getByLabel('Status filter').locator('option').allTextContents();
+  expect(statuses).toEqual(expect.arrayContaining(['Discovered', 'Eligible', 'Ready', 'Applied', 'Replied', 'Assessment', 'Shortlisted', 'Interview scheduled', 'Offer received', 'Rejected', 'Withdrawn', 'Blocked']));
+  await page.getByRole('navigation').getByRole('button', { name: 'Email workspace', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Loading tracked correspondence' }).or(page.getByRole('status'))).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'Company checks', exact: true }).click();
+  await expect(page.getByLabel('Company listing')).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'Profile', exact: true }).click();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+});
