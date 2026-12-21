@@ -3,8 +3,18 @@ import { assess, type Candidate } from './assessment.js';
 export type DraftJob = { title: string; company: string; description: string; location: string };
 export type Draft = { subject: string; body: string };
 
+export type RecruitmentRiskGrade = 'low-risk' | 'caution' | 'high-risk' | 'unverified';
+
+/** Evidence-only scam grading; unavailable verification never becomes a clean result. */
+export function recruitmentRiskGrade(report: ReturnType<typeof assess>, sourcedContact: boolean, companyVerified = false): RecruitmentRiskGrade {
+  if (report.risk.level === 'high_risk' || (report.risk.blocked && report.risk.restrictions.some(item => /fee|unpaid/i.test(item)))) return 'high-risk';
+  if (report.risk.level === 'caution' || report.risk.restrictions.length || !sourcedContact) return 'caution';
+  return companyVerified ? 'low-risk' : 'unverified';
+}
+
 export function qualityReview(candidate: Candidate, job: DraftJob, draft: Draft, recipient?: string, sourcedContact = false, hasResume = false) {
   const report = assess(candidate, job);
+  const riskGrade = recruitmentRiskGrade(report, sourcedContact);
   const text = `${draft.subject} ${draft.body}`.toLowerCase();
   const unsupportedMarks = [...text.matchAll(/\b(?:cgpa|gpa|score|percentage|graduat(?:ed|ion))\D{0,12}(\d+(?:\.\d+)?)\b/gi)]
     .map(match => Number(match[1])).filter(value => Number.isFinite(value))
@@ -17,7 +27,7 @@ export function qualityReview(candidate: Candidate, job: DraftJob, draft: Draft,
     { label: 'Material marks and results are supported by the profile', state: unsupportedMarks.length ? 'block' : 'pass' },
     { label: 'Confirm qualifications and recipient authorization before sending', state: 'review' },
   ];
-  return { checks, blocked: checks.some(check => check.state === 'block'), report, unsupportedMarks };
+  return { checks, blocked: checks.some(check => check.state === 'block'), report, unsupportedMarks, riskGrade };
 }
 
 export function prepareDraft(candidate: Candidate, job: DraftJob) {

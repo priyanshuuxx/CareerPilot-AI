@@ -17,6 +17,7 @@ export interface Candidate {
   rejectUnpaid?: boolean;
   minCompensation?: string;
   minStipend?: string;
+  workAuthorization?: boolean;
 }
 
 interface Vacancy {
@@ -36,9 +37,20 @@ export function explicitSkillTerms(description: string, includePreferred = false
   return [...new Set(description.split(/\n|(?<=[.!?])\s+/).flatMap(line => {
     const value = line.match(list)?.[1]?.replace(/[.!?]$/, '');
     if (!value) return [];
-    return value.split(/[,;]|\s+and\s+/i).map(term => term.trim())
-      .filter(term => term.length >= 2 && term.length <= 60 && !/\bor\b/i.test(term));
+    return value.split(/[,;]|\s+and\s+/i).flatMap(term => term.split(/\s+or\s+/i).map(item => item.trim()))
+      .filter(term => term.length >= 2 && term.length <= 60);
   }))];
+}
+
+/** Required skill alternatives, preserving the listing's OR semantics. */
+export function requiredSkillGroups(description: string) {
+  const heading = /(?:^|[^\w])(?:required skills|must know)\s*:\s*(.+)/i;
+  return description.split(/\n|(?<=[.!?])\s+/).flatMap(line => {
+    const value = line.match(heading)?.[1]?.replace(/[.!?]$/, '');
+    if (!value) return [];
+    return value.split(/[,;]|\s+and\s+/i).map(term => term.split(/\s+or\s+/i).map(item => item.trim())
+      .filter(item => item.length >= 2 && item.length <= 60)).filter(group => group.length);
+  });
 }
 
 export function normalizedRequirements(description: string) {
@@ -110,6 +122,11 @@ export function assess(profile: Candidate, job: Vacancy) {
       checks.push({ evidence, explanation: `Minimum CGPA ${cutoff}. Candidate CGPA ${profile.cgpa ?? 'unprovided'}.`,
         result: profile.cgpa === undefined ? 'unknown' : profile.cgpa >= cutoff ? 'pass' : 'fail' });
     }
+    if (/\b(?:work authorization|authorized to work|right to work)\b/i.test(evidence)
+      && /\b(?:required|must|eligible)\b/i.test(evidence)) {
+      checks.push({ evidence, explanation: `Work authorization required. Candidate authorization ${profile.workAuthorization === undefined ? 'unprovided' : profile.workAuthorization ? 'confirmed' : 'not confirmed'}.`,
+        result: profile.workAuthorization === undefined ? 'unknown' : profile.workAuthorization ? 'pass' : 'fail' });
+    }
     for (const [level, value] of [[10, profile.class10], [12, profile.class12]] as const) {
       const requirement = evidence.match(new RegExp(`(?:minimum|required)\\s+(\\d{1,3}(?:\\.\\d+)?)\\s*%[\\s\\w]{0,20}class\\s*${level}\\b`, 'i'));
       const minimum = Number(requirement?.[1]);
@@ -158,7 +175,13 @@ export function assess(profile: Candidate, job: Vacancy) {
   const location = profile.locations.some(item => item.toLowerCase() === job.location.toLowerCase());
   const interest = profile.roles?.split(/[,;]/).some(role => role.trim().length >= 3 && 'title' in job && String(job.title).toLowerCase().includes(role.trim().toLowerCase()));
   const requiredSkills = explicitSkillTerms(job.description);
+  const skillGroups = requiredSkillGroups(job.description);
   const matchedRequirements = requiredSkills.filter(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase()));
+  const matchedGroups = skillGroups.filter(group => group.some(item => profile.skills.some(skill => skill.toLowerCase() === item.toLowerCase())));
+  const effectiveMissingSkills = requiredSkills.filter(item => {
+    const group = skillGroups.find(candidate => candidate.includes(item));
+    return group ? !matchedGroups.some(matched => matched === group) : !matchedRequirements.includes(item);
+  });
   const experience = checks.filter(check => check.explanation.startsWith('Required experience'));
   const education = checks.filter(check => !experience.includes(check));
   const preferredPay = /\bintern(?:ship)?\b/i.test(job.title ?? '') ? profile.minStipend || profile.minCompensation : profile.minCompensation;
@@ -178,7 +201,7 @@ export function assess(profile: Candidate, job: Vacancy) {
   ];
   const points = breakdown.reduce((sum, row) => sum + row.points, 0);
   const failed = checks.some(check => check.result === 'fail');
-  const missingSkills = requiredSkills.filter(item => !matchedRequirements.includes(item));
+  const missingSkills = effectiveMissingSkills;
   const confirmedEligible = !failed && checks.length > 0 && checks.every(check => check.result === 'pass') && missingSkills.length === 0 && points >= 70;
   return {
     score: failed ? 0 : points,

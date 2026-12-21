@@ -86,6 +86,13 @@ it('evaluates mandatory graduation-year alternatives and ranges against the cand
     .toContainEqual(expect.objectContaining({ result: 'fail' }));
 });
 
+it('accepts one skill from an explicit OR group and evaluates work authorization deterministically', () => {
+  const listing = { ...job, description: 'Required skills: React or Vue. Work authorization required.' };
+  const report = assess({ ...candidate, skills: ['React'], workAuthorization: true }, listing);
+  expect(report.missingSkills).toEqual([]);
+  expect(report.checks).toContainEqual(expect.objectContaining({ result: 'pass', explanation: expect.stringContaining('Work authorization') }));
+});
+
 it('keeps a usable provider listing when optional dates are malformed', async () => {
   const data = await getBoard({ provider: 'greenhouse', board: 'test', company: 'Test' }, async () => Response.json({ jobs: [
     { id: 1, title: 'Software Engineer', absolute_url: 'https://example.test/job', first_published: 'not a date', updated_at: '2026-12-20T15:00:00Z' },
