@@ -569,7 +569,9 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
     }).sort((left, right) => Number(left.blocked) - Number(right.blocked)
       || Number(left.classification === 'ineligible') - Number(right.classification === 'ineligible')
       || right.rank - left.rank || right.createdAt.getTime() - left.createdAt.getTime());
-    res.json({ skills: candidate.skills, opportunities });
+    const missingSkills = [...new Set(opportunities.flatMap(item => item.keywords.map(keyword => keyword.skill)))]
+      .filter(skill => !candidate.skills.some(confirmed => confirmed.toLowerCase() === skill.toLowerCase()));
+    res.json({ skills: candidate.skills, missingSkills, opportunities });
   }));
   app.post('/api/jobs/:id/analyze', wrap(async (req, res) => {
     const [job, candidate] = await Promise.all([userJob(res, String(req.params.id)), userProfile(owner(res).id)]);

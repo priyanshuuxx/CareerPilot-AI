@@ -13,3 +13,5 @@
 - Cross-provider Greenhouse/Lever opportunity identity now deduplicates equivalent canonical ATS postings while preserving the existing application record. Discovery regressions cover the match.
 - Added focus management for generated eligibility and interview results. The affected Chrome journey passes and the local 100-request health sample measured 73.52 ms p50 and 74.83 ms p95.
 - Added rollback and recovery procedures plus a consolidated live credential request. Latest documentation checkpoint is `8e4abbe` with a clean working tree.
+- Added a persisted missing-skill node map to the Career Intelligence Graph: `/api/intelligence` derives unconfirmed listing terms and the graph exposes selectable gap nodes linked to role evidence. CP-127 moved to implemented/verified.
+- Strengthened common degree and graduation-alternative checks and normalized monthly/hourly compensation to annual values without inventing FX rates. CP-038/039/033 remain partial where semantic equivalence, currency conversion and market evidence are unavailable.

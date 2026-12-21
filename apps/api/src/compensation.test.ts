@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { annualizedCompensation, parseCompensation } from './compensation.js';
+
+describe('compensation normalization', () => {
+  it('parses and annualizes monthly ranges while preserving currency', () => {
+    const value = parseCompensation('INR 30,000-40,000/month');
+    expect(annualizedCompensation(value)).toEqual({ currency: 'INR', low: 360000, high: 480000, period: 'year' });
+  });
+
+  it('normalizes hourly rates using a documented 2,080-hour work year', () => {
+    const value = parseCompensation('USD 25/hour');
+    expect(annualizedCompensation(value)).toEqual({ currency: 'USD', low: 52000, high: 52000, period: 'year' });
+  });
+
+  it('does not convert currencies or accept inverted ranges', () => {
+    expect(annualizedCompensation(parseCompensation('EUR 50,000-40,000/year'))).toBeUndefined();
+    expect(annualizedCompensation(parseCompensation('GBP 20,000/year'))?.currency).toBe('GBP');
+  });
+});

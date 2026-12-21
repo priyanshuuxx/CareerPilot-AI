@@ -1,4 +1,4 @@
-import { parseCompensation } from './compensation.js';
+import { annualizedCompensation, parseCompensation } from './compensation.js';
 
 export interface Candidate {
   name: string;
@@ -153,8 +153,10 @@ export function assess(profile: Candidate, job: Vacancy) {
   const preferredPay = /\bintern(?:ship)?\b/i.test(job.title ?? '') ? profile.minStipend || profile.minCompensation : profile.minCompensation;
   const minimum = parseCompensation(preferredPay ?? '');
   const postedPay = listingCompensation(clauses);
-  const payComparable = minimum && postedPay && minimum.currency === postedPay.currency && minimum.period === postedPay.period;
-  const payDecision = payComparable ? postedPay.low >= minimum.low ? 'meets_minimum' : postedPay.high >= minimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
+  const annualMinimum = annualizedCompensation(minimum);
+  const annualPosted = annualizedCompensation(postedPay);
+  const payComparable = annualMinimum && annualPosted && annualMinimum.currency === annualPosted.currency;
+  const payDecision = payComparable ? annualPosted.low >= annualMinimum.low ? 'meets_minimum' : annualPosted.high >= annualMinimum.low ? 'range_overlaps' : 'below_minimum' : 'unknown';
   const breakdown = [
     { factor: 'Skills', points: requiredSkills.length ? Math.round(35 * matchedRequirements.length / requiredSkills.length) : Math.min(35, skills.length * 10), max: 35 },
     { factor: 'Education and graduation', points: education.length && education.every(check => check.result === 'pass') ? 20 : 0, max: 20 },

@@ -119,7 +119,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
 
   router.get('/impact', wrap(async (_req, res) => {
     const { id, demo } = owner(res);
-    const [candidate, jobs, applications, decisionGroups] = await Promise.all([
+    const [candidate, jobs, applications, decisionGroups, eligibilityJobs] = await Promise.all([
       getProfile(id),
       db.job.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 500 }),
       db.application.findMany({
@@ -127,6 +127,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
           events: { select: { status: true, createdAt: true, source: true } } },
       }),
       db.decisionEvent.groupBy({ by: ['step'], where: { job: { userId: id } }, _count: { _all: true } }),
+      db.decisionEvent.findMany({ where: { job: { userId: id }, step: 'eligibility_and_risk' }, select: { jobId: true }, distinct: ['jobId'] }),
     ]);
     const sources = [...new Set(applications.map(item => item.job.source))].map(source => {
       const items = applications.filter(item => item.job.source === source);
@@ -142,7 +143,7 @@ export function workspaceFeatures(db: PrismaClient, getProfile: (id: string) => 
       outcomes[application.status] = (outcomes[application.status] ?? 0) + 1;
     }
     const skills = marketSignals(jobs, candidate);
-    const evaluated = decisionGroups.find(group => group.step === 'eligibility_and_risk')?._count._all ?? 0;
+    const evaluated = eligibilityJobs.length;
     const drafts = decisionGroups.find(group => group.step === 'draft_preparation')?._count._all ?? 0;
     res.json({
       demo, sampleJobs: jobs.length, sources, outcomes, skills,

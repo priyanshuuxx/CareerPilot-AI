@@ -322,8 +322,9 @@ export function TrackerBoard<T extends { id: string; status: string }>({ entries
   </div>;
 }
 
-export function CareerGraph({ skills, opportunities, projects, node, onSelectSkill }: {
+export function CareerGraph({ skills, missingSkills = [], opportunities, projects, node, onSelectSkill }: {
   skills: string[];
+  missingSkills?: string[];
   opportunities: { id: string; title: string; company: string; keywords: { skill: string; evidence: string }[] }[];
   projects?: string;
   node: string;
@@ -342,7 +343,11 @@ export function CareerGraph({ skills, opportunities, projects, node, onSelectSki
     <div className="career-graph">
       <section aria-label="Skill nodes"><h3>Skills</h3><button className="secondary" aria-pressed={!node} onClick={() => { onSelectSkill(''); setJobId(''); }}>All skills</button>
         {[...new Set(skills)].map(skill => <button className="secondary" key={skill} aria-pressed={node === skill}
-          onClick={() => { onSelectSkill(skill); setJobId(''); }}>{skill}</button>)}</section>
+          onClick={() => { onSelectSkill(skill); setJobId(''); }}>{skill}</button>)}
+        {(missingSkills?.length ?? 0) > 0 && <><h4>Skill-gap nodes</h4><p>Terms found in linked listings but not confirmed in your profile.</p>
+          {[...new Set(missingSkills)].map(skill => <button className="secondary" key={`gap-${skill}`} aria-pressed={node === skill}
+            onClick={() => { onSelectSkill(skill); setJobId(''); }}>{skill} · gap</button>)}</>}
+      </section>
       <section aria-label="Role nodes"><h3>Linked roles</h3>{connected.slice(0, 14).map(job => <button className="secondary" key={job.id}
         aria-pressed={activeJob?.id === job.id} onClick={() => setJobId(job.id)}>{job.title} · {job.company}</button>)}
       {connected.length === 0 && <p>No evidence links for this skill.</p>}</section>

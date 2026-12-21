@@ -2,7 +2,7 @@
 
 This inventory covers every section of the original **Master Development Prompt**, including the twelve core modules, technology choices, named data and UI entities, the first-phase instructions, and the requested follow-up differentiators. Closely related fields and controls share a row when they have the same acceptance test. Counts refer to these auditable rows. The expanded competition brief informed the gap descriptions and differentiator rows.
 
-**132 requirements · 65 verified · 0 implemented but unverified · 54 partial · 8 missing · 5 externally blocked.**
+**132 requirements · 66 verified · 0 implemented but unverified · 53 partial · 8 missing · 5 externally blocked.**
 
 Verified means the stated scope has passing automated or live evidence, or an inspected artifact for a documentation requirement. Unverified means implementation exists but that row lacks an acceptance run. Partial means some stated scope is absent. Blocked means the implemented path still requires an unavailable external dependency or authorization. Contract tests do not establish live provider acceptance. [Test results](TESTING.md) · [Chrome interaction audit](INTERACTION_AUDIT.md) · [Handoff](../HANDOFF.md)
 
@@ -134,7 +134,7 @@ Verified means the stated scope has passing automated or live evidence, or an in
 | CP-124 | Expanded | Career Digital Twin reviewable and editable | Implemented and verified | apps/web/src/ui.tsx; apps/api/prisma/schema.prisma | Stored profile and linked editing |
 | CP-125 | Expanded | Explainable AI Decision Timeline | Implemented and verified | apps/api/src/workspace-features.ts; apps/web/src/workspace-tools.tsx | Recorded provenance, eligibility, checks and outcomes |
 | CP-126 | Expanded | Smart Opportunity Ranking with recency, risk and fit | Implemented and verified | apps/api/src/index.ts | Ranks with fit, blocked and ineligible status, risk, provider freshness, comparable compensation and link availability. Regression exercises timestamp refresh and score factors. |
-| CP-127 | Expanded | Interactive Career Intelligence Graph | Partially implemented | apps/web/src/workspace-tools.tsx; apps/api/src/impact.ts | Skill-to-role and project text links, no general graph database or missing-skill node map |
+| CP-127 | Expanded | Interactive Career Intelligence Graph | Implemented and verified | apps/web/src/workspace-tools.tsx; apps/api/src/index.ts | Interactive confirmed-skill, missing-skill, role and evidence nodes; missing-skill map derives from persisted opportunity evidence and is covered by typecheck and Chrome workflow |
 | CP-128 | Expanded | Application Quality Guardian | Partially implemented | apps/api/src/quality.ts; apps/api/src/index.ts | Enforces rules and attachment checks, advises on legitimacy and qualifications |
 | CP-129 | Expanded | Agent Activity Replay | Partially implemented | apps/api/src/workspace-features.ts; apps/web/src/workspace-tools.tsx | Evidence, outcome, durations and usage where recorded, no universal tool replay |
 | CP-130 | Expanded | Career Impact Analytics and Intelligent Learning Loop | Implemented and verified | apps/api/src/impact.ts; apps/api/src/workspace-features.ts; apps/web/src/workspace-tools.tsx | Persisted outcomes, sample sizes, evidence-backed gaps and clear estimates |
