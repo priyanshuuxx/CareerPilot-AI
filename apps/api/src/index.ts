@@ -20,6 +20,8 @@ import { boardInput, normalizeManualBoardListing } from './sources.js';
 import { purgeExpiredAuditLogs } from './retention.js';
 import { policyAllowsChannel, policyCanAutoApprove } from './policy.js';
 import { formatSseEvent, type CareerEvent } from './event-feed.js';
+import { createRateLimiter } from './rate-limit.js';
+import { calendarConfigured } from './calendar-provider.js';
 import { importBoard, startDiscovery } from './discovery.js';
 import { digest, hashPassword, sessionToken, validPassword } from './auth.js';
 import {
@@ -98,35 +100,23 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   // Retention is idempotent and bounded; production deployments should also invoke this from a scheduler.
   void purgeExpiredAuditLogs(db).catch(() => {});
 
-  const authAttempts = new Map<string, { count: number; until: number }>();
+  const rateLimiter = createRateLimiter();
   const limitAuth: RequestHandler = (req, res, next) => {
-    const now = Date.now();
-    for (const [key, window] of authAttempts) if (window.until <= now) authAttempts.delete(key);
-    const key = req.ip ?? 'unknown';
-    const window = authAttempts.get(key) ?? { count: 0, until: now + 60000 };
+    void rateLimiter.consume(`auth:${req.ip ?? 'unknown'}`, 20).then(window => {
     res.set('RateLimit-Limit', '20');
     res.set('RateLimit-Remaining', String(Math.max(0, 20 - window.count)));
-    if (window.count >= 20) return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000))).status(429).json({ error: 'Try again in a minute' });
-    window.count++;
-    authAttempts.set(key, window);
+    if (window.count > 20) return void res.set('Retry-After', String(window.retryAfter)).status(429).json({ error: 'Try again in a minute' });
     next();
+    }).catch(next);
   };
-  const mutationAttempts = new Map<string, { count: number; until: number }>();
   const limitMutation: RequestHandler = (req, res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-    const now = Date.now();
-    for (const [key, window] of mutationAttempts) if (window.until <= now) mutationAttempts.delete(key);
-    const key = req.ip ?? 'unknown';
-    const window = mutationAttempts.get(key) ?? { count: 0, until: now + 60_000 };
-    res.set('RateLimit-Limit', '120');
-    res.set('RateLimit-Remaining', String(Math.max(0, 120 - window.count)));
-    if (window.count >= 120) {
-      return void res.set('Retry-After', String(Math.ceil((window.until - now) / 1000)))
-        .status(429).json({ error: 'Too many write requests. Try again shortly.' });
-    }
-    window.count += 1;
-    mutationAttempts.set(key, window);
-    next();
+    void rateLimiter.consume(`mutation:${req.ip ?? 'unknown'}`, 120).then(window => {
+      res.set('RateLimit-Limit', '120');
+      res.set('RateLimit-Remaining', String(Math.max(0, 120 - window.count)));
+      if (window.count > 120) return void res.set('Retry-After', String(window.retryAfter)).status(429).json({ error: 'Too many write requests. Try again shortly.' });
+      next();
+    }).catch(next);
   };
   app.use('/api', limitMutation);
 
@@ -311,7 +301,8 @@ export function makeApp(db: PrismaClient, discovery?: Awaited<ReturnType<typeof 
   app.get('/api/providers', (_req, res) => {
     const demo = owner(res).demo;
     res.json({ demo, openai: { configured: !demo && aiAvailable(), model: !demo && aiAvailable() ? process.env.OPENAI_MODEL : null },
-      gmail: { configured: !demo && gmailConfigured(), callback: !demo ? process.env.GMAIL_REDIRECT_URI ?? null : null } });
+      gmail: { configured: !demo && gmailConfigured(), callback: !demo ? process.env.GMAIL_REDIRECT_URI ?? null : null },
+      calendar: { configured: !demo && calendarConfigured(), callback: !demo ? process.env.GOOGLE_CALENDAR_REDIRECT_URI ?? null : null } });
   });
   app.get('/api/gmail', wrap(async (_req, res) => {
     const account = owner(res);
