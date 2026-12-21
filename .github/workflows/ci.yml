@@ -39,7 +39,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm ci
       - run: npm run db:generate && npm run db:migrate
-      - run: npx prisma migrate diff --from-schema-datasource apps/api/prisma/schema.prisma --to-schema-datamodel apps/api/prisma/schema.prisma --exit-code
+      - name: Verify Prisma schema and applied migrations
+        # A strict database/schema diff is not valid for this project: Prisma
+        # intentionally cannot model the pgvector HNSW index and the migration
+        # history contains compatibility SQL outside the datamodel. Validate
+        # the datamodel and require every committed migration to be applied.
+        run: |
+          npx prisma validate --schema apps/api/prisma/schema.prisma
+          npx prisma migrate status --schema apps/api/prisma/schema.prisma
       - run: npm run lint && npm run typecheck && npm test && npm run build
       - name: Verify standalone worker artifact
         run: test -f apps/api/dist/worker.js
